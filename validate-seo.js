@@ -159,6 +159,79 @@ function validateSitemap() {
   });
 }
 
+const SITE_URL = 'https://caezarr.github.io/mirror-site/';
+
+// Indexable pages and the public URL GitHub Pages serves them at.
+const INDEXABLE_PAGES = {
+  'index.html': SITE_URL,
+  'privacy/index.html': `${SITE_URL}privacy/`,
+  'support/index.html': `${SITE_URL}support/`
+};
+
+function readSitemapLocs() {
+  const sitemapPath = path.join(__dirname, 'sitemap.xml');
+  if (!fs.existsSync(sitemapPath)) return [];
+  const result = new XMLParser().parse(fs.readFileSync(sitemapPath, 'utf-8'));
+  const urls = result.urlset && result.urlset.url;
+  if (!urls) return [];
+  return (Array.isArray(urls) ? urls : [urls]).map(url => String(url.loc));
+}
+
+/**
+ * Cross-checks the head of every indexable page against the sitemap:
+ * one canonical pointing at the page's own URL, og:url equal to it,
+ * a non-empty title and description that no other page reuses, and a
+ * sitemap entry for each page (and no sitemap entry without a page).
+ */
+function validateCanonicals() {
+  const sitemapLocs = readSitemapLocs();
+  const seenTitles = new Map();
+  const seenDescriptions = new Map();
+
+  for (const [file, expectedUrl] of Object.entries(INDEXABLE_PAGES)) {
+    const filePath = path.join(__dirname, file);
+    if (!fs.existsSync(filePath)) continue; // already reported by validateJsonLd
+    const { document } = new JSDOM(fs.readFileSync(filePath, 'utf-8')).window;
+    let ok = true;
+    const fail = (message) => { ok = false; error(`${file}: ${message}`); };
+
+    const canonicals = document.querySelectorAll('link[rel="canonical"]');
+    if (canonicals.length !== 1) {
+      fail(`expected exactly 1 canonical link, found ${canonicals.length}`);
+    } else if (canonicals[0].getAttribute('href') !== expectedUrl) {
+      fail(`canonical "${canonicals[0].getAttribute('href')}" should be "${expectedUrl}"`);
+    }
+
+    const ogUrl = document.querySelector('meta[property="og:url"]');
+    if (!ogUrl || ogUrl.getAttribute('content') !== expectedUrl) {
+      fail(`og:url should be "${expectedUrl}"`);
+    }
+
+    const robots = document.querySelector('meta[name="robots"]');
+    if (robots && /noindex/i.test(robots.getAttribute('content') || '')) {
+      fail('indexable page is marked noindex');
+    }
+
+    const title = (document.querySelector('title')?.textContent || '').trim();
+    const description = (document.querySelector('meta[name="description"]')?.getAttribute('content') || '').trim();
+    if (!title) fail('missing <title>');
+    if (!description) fail('missing meta description');
+    if (title && seenTitles.has(title)) fail(`<title> duplicates ${seenTitles.get(title)}`);
+    if (description && seenDescriptions.has(description)) fail(`meta description duplicates ${seenDescriptions.get(description)}`);
+    seenTitles.set(title, file);
+    seenDescriptions.set(description, file);
+
+    if (!sitemapLocs.includes(expectedUrl)) fail(`${expectedUrl} is missing from sitemap.xml`);
+
+    if (ok) success(`${file}: canonical, og:url, title and description consistent`);
+  }
+
+  const knownUrls = new Set(Object.values(INDEXABLE_PAGES));
+  for (const loc of sitemapLocs) {
+    if (!knownUrls.has(loc)) error(`sitemap.xml: ${loc} does not match any indexable page`);
+  }
+}
+
 function validate404() {
   const html404 = fs.readFileSync(path.join(__dirname, '404.html'), 'utf-8');
   const dom = new JSDOM(html404);
@@ -199,6 +272,9 @@ htmlFiles.forEach(file => {
 
 console.log('');
 validateSitemap();
+
+console.log('');
+validateCanonicals();
 
 console.log('');
 validate404();
