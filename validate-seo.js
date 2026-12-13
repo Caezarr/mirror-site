@@ -305,6 +305,28 @@ function validateSocialImages() {
 }
 
 /**
+ * Single-language site: html[lang] plus og:locale. hreflang is omitted on
+ * purpose — Google only needs it when there are alternate language URLs.
+ */
+function validateLang() {
+  for (const file of ALL_PAGES) {
+    const filePath = path.join(__dirname, file);
+    if (!fs.existsSync(filePath)) continue;
+    const { document } = new JSDOM(fs.readFileSync(filePath, 'utf-8')).window;
+    let ok = true;
+    const fail = (message) => { ok = false; error(`${file}: ${message}`); };
+
+    const lang = (document.documentElement.getAttribute('lang') || '').trim();
+    if (lang !== 'en') fail(`html lang should be "en", got "${lang}"`);
+
+    const locale = metaContent(document, 'meta[property="og:locale"]');
+    if (locale !== 'en_US') fail(`og:locale should be "en_US", got "${locale}"`);
+
+    if (ok) success(`${file}: html lang=en and og:locale=en_US`);
+  }
+}
+
+/**
  * Every page, including the 404 document GitHub Pages serves for unknown
  * paths, must expose a skip link to main and the same primary nav so
  * keyboard and screen-reader users can leave an error page.
@@ -380,6 +402,9 @@ validateCanonicals();
 
 console.log('');
 validateSocialImages();
+
+console.log('');
+validateLang();
 
 console.log('');
 validateSkipLinks();
