@@ -356,6 +356,48 @@ function validateSkipLinks() {
   }
 }
 
+/**
+ * robots.txt must advertise the same sitemap this repo ships, and must not
+ * Disallow the indexable URLs listed in that sitemap.
+ */
+function validateRobotsTxt() {
+  const robotsPath = path.join(__dirname, 'robots.txt');
+  if (!fs.existsSync(robotsPath)) {
+    error('robots.txt not found');
+    return;
+  }
+
+  const lines = fs.readFileSync(robotsPath, 'utf-8').split(/\r?\n/).map((line) => line.trim());
+  const sitemapLocs = lines
+    .filter((line) => /^sitemap:/i.test(line))
+    .map((line) => line.replace(/^sitemap:\s*/i, '').trim());
+  const expectedSitemap = `${SITE_URL}sitemap.xml`;
+
+  if (sitemapLocs.length !== 1) {
+    error(`robots.txt: expected exactly 1 Sitemap directive, found ${sitemapLocs.length}`);
+  } else if (sitemapLocs[0] !== expectedSitemap) {
+    error(`robots.txt: Sitemap "${sitemapLocs[0]}" should be "${expectedSitemap}"`);
+  } else {
+    success(`robots.txt: Sitemap points at ${expectedSitemap}`);
+  }
+
+  const disallowPaths = lines
+    .filter((line) => /^disallow:/i.test(line))
+    .map((line) => line.replace(/^disallow:\s*/i, '').trim());
+
+  for (const blocked of disallowPaths) {
+    if (blocked === '/' || blocked === '') {
+      error(`robots.txt: Disallow "${blocked || '/'}" blocks the whole site`);
+    }
+    for (const pageUrl of Object.values(INDEXABLE_PAGES)) {
+      const sitePath = new URL(pageUrl).pathname;
+      if (blocked === sitePath || (blocked !== '/' && sitePath.startsWith(blocked))) {
+        error(`robots.txt: Disallow "${blocked}" would hide ${pageUrl}`);
+      }
+    }
+  }
+}
+
 function validate404() {
   const html404 = fs.readFileSync(path.join(__dirname, '404.html'), 'utf-8');
   const dom = new JSDOM(html404);
@@ -396,6 +438,9 @@ htmlFiles.forEach(file => {
 
 console.log('');
 validateSitemap();
+
+console.log('');
+validateRobotsTxt();
 
 console.log('');
 validateCanonicals();

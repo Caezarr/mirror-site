@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- SEO check now requires `robots.txt` to advertise `sitemap.xml` and not Disallow indexable URLs
 - `og:locale` on every page; SEO check requires `html lang="en"` and `og:locale=en_US`
 - 404 page now has the same skip link, header, and footer as other pages (absolute `/mirror-site/` paths)
 - SoftwareApplication `Offer` now includes `price` and `priceCurrency` (Google required fields); JSON-LD check rejects Offers that omit them
