@@ -51,9 +51,15 @@ for (const page of PAGES) {
   document.querySelectorAll('[href]').forEach((el) => check(el.getAttribute('href'), page, `<${el.tagName.toLowerCase()} href>`));
   document.querySelectorAll('[src]').forEach((el) => check(el.getAttribute('src'), page, `<${el.tagName.toLowerCase()} src>`));
   document.querySelectorAll('meta[property="og:image"], meta[name="twitter:image"]').forEach((el) => check(el.getAttribute('content'), page, 'meta image'));
-  document.querySelectorAll('img:not([alt])').forEach(() => {
-    failures++;
-    console.error(`❌ ${page}: <img> without alt`);
+  document.querySelectorAll('img').forEach((el) => {
+    if (!el.hasAttribute('alt')) {
+      failures++;
+      console.error(`❌ ${page}: <img> without alt`);
+    }
+    if (!el.getAttribute('width') || !el.getAttribute('height')) {
+      failures++;
+      console.error(`❌ ${page}: <img> missing width/height`);
+    }
   });
   const ids = new Set([...document.querySelectorAll('[id]')].map((el) => el.id));
   document.querySelectorAll('a[href^="#"]').forEach((el) => {

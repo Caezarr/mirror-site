@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- `og:image:width` / `og:image:height` (1200×630) and `og:image:type` on every public page; SEO check requires absolute https OG/Twitter image URLs
 - `validate-seo.js` now cross-checks canonical, `og:url`, title, description and sitemap entries for every indexable page
 - `WebSite` JSON-LD node on the home page; privacy and support pages reference it by `@id`
 - Root `CODEOWNERS` for review routing to `@Caezarr`

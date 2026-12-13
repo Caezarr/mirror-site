@@ -232,6 +232,53 @@ function validateCanonicals() {
   }
 }
 
+const OG_IMAGE_URL = `${SITE_URL}og.png`;
+const ALL_PAGES = [...Object.keys(INDEXABLE_PAGES), '404.html'];
+
+function metaContent(document, selector) {
+  const el = document.querySelector(selector);
+  return (el && el.getAttribute('content') || '').trim();
+}
+
+/**
+ * Share cards need an absolute https image URL plus the real pixel size of
+ * og.png (1200×630). Relative paths get dropped by crawlers; missing
+ * width/height makes some unfurlers guess a tiny thumbnail.
+ */
+function validateSocialImages() {
+  for (const file of ALL_PAGES) {
+    const filePath = path.join(__dirname, file);
+    if (!fs.existsSync(filePath)) continue;
+    const { document } = new JSDOM(fs.readFileSync(filePath, 'utf-8')).window;
+    let ok = true;
+    const fail = (message) => { ok = false; error(`${file}: ${message}`); };
+
+    const ogImage = metaContent(document, 'meta[property="og:image"]');
+    const twitterImage = metaContent(document, 'meta[name="twitter:image"]');
+    if (!/^https:\/\//i.test(ogImage)) {
+      fail(`og:image must be an absolute https URL, got "${ogImage}"`);
+    } else if (ogImage !== OG_IMAGE_URL) {
+      fail(`og:image "${ogImage}" should be "${OG_IMAGE_URL}"`);
+    }
+    if (!/^https:\/\//i.test(twitterImage)) {
+      fail(`twitter:image must be an absolute https URL, got "${twitterImage}"`);
+    } else if (twitterImage !== OG_IMAGE_URL) {
+      fail(`twitter:image "${twitterImage}" should be "${OG_IMAGE_URL}"`);
+    }
+
+    const width = metaContent(document, 'meta[property="og:image:width"]');
+    const height = metaContent(document, 'meta[property="og:image:height"]');
+    if (width !== '1200') fail(`og:image:width should be "1200", got "${width}"`);
+    if (height !== '630') fail(`og:image:height should be "630", got "${height}"`);
+
+    if (!metaContent(document, 'meta[property="og:image:alt"]')) fail('missing og:image:alt');
+    if (!metaContent(document, 'meta[name="twitter:image:alt"]')) fail('missing twitter:image:alt');
+    if (!metaContent(document, 'meta[name="twitter:card"]')) fail('missing twitter:card');
+
+    if (ok) success(`${file}: OG/Twitter image is absolute https with 1200×630`);
+  }
+}
+
 function validate404() {
   const html404 = fs.readFileSync(path.join(__dirname, '404.html'), 'utf-8');
   const dom = new JSDOM(html404);
@@ -275,6 +322,9 @@ validateSitemap();
 
 console.log('');
 validateCanonicals();
+
+console.log('');
+validateSocialImages();
 
 console.log('');
 validate404();
