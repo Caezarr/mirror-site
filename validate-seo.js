@@ -232,6 +232,147 @@ function validateCanonicals() {
   }
 }
 
+const OG_IMAGE_URL = `${SITE_URL}og.png`;
+const ALL_PAGES = [...Object.keys(INDEXABLE_PAGES), '404.html'];
+
+function metaContent(document, selector) {
+  const el = document.querySelector(selector);
+  return (el && el.getAttribute('content') || '').trim();
+}
+
+/**
+ * Share cards need an absolute https image URL plus the real pixel size of
+ * og.png (1200×630). Relative paths get dropped by crawlers; missing
+ * width/height makes some unfurlers guess a tiny thumbnail.
+ */
+function validateSocialImages() {
+  for (const file of ALL_PAGES) {
+    const filePath = path.join(__dirname, file);
+    if (!fs.existsSync(filePath)) continue;
+    const { document } = new JSDOM(fs.readFileSync(filePath, 'utf-8')).window;
+    let ok = true;
+    const fail = (message) => { ok = false; error(`${file}: ${message}`); };
+
+    const ogImage = metaContent(document, 'meta[property="og:image"]');
+    const twitterImage = metaContent(document, 'meta[name="twitter:image"]');
+    if (!/^https:\/\//i.test(ogImage)) {
+      fail(`og:image must be an absolute https URL, got "${ogImage}"`);
+    } else if (ogImage !== OG_IMAGE_URL) {
+      fail(`og:image "${ogImage}" should be "${OG_IMAGE_URL}"`);
+    }
+    if (!/^https:\/\//i.test(twitterImage)) {
+      fail(`twitter:image must be an absolute https URL, got "${twitterImage}"`);
+    } else if (twitterImage !== OG_IMAGE_URL) {
+      fail(`twitter:image "${twitterImage}" should be "${OG_IMAGE_URL}"`);
+    }
+
+    const width = metaContent(document, 'meta[property="og:image:width"]');
+    const height = metaContent(document, 'meta[property="og:image:height"]');
+    if (width !== '1200') fail(`og:image:width should be "1200", got "${width}"`);
+    if (height !== '630') fail(`og:image:height should be "630", got "${height}"`);
+
+    if (!metaContent(document, 'meta[property="og:image:alt"]')) fail('missing og:image:alt');
+    if (!metaContent(document, 'meta[name="twitter:image:alt"]')) fail('missing twitter:image:alt');
+    if (!metaContent(document, 'meta[name="twitter:card"]')) fail('missing twitter:card');
+
+    if (ok) success(`${file}: OG/Twitter image is absolute https with 1200×630`);
+  }
+}
+
+/**
+ * Single-language site: html[lang] plus og:locale. hreflang is omitted on
+ * purpose — Google only needs it when there are alternate language URLs.
+ */
+function validateLang() {
+  for (const file of ALL_PAGES) {
+    const filePath = path.join(__dirname, file);
+    if (!fs.existsSync(filePath)) continue;
+    const { document } = new JSDOM(fs.readFileSync(filePath, 'utf-8')).window;
+    let ok = true;
+    const fail = (message) => { ok = false; error(`${file}: ${message}`); };
+
+    const lang = (document.documentElement.getAttribute('lang') || '').trim();
+    if (lang !== 'en') fail(`html lang should be "en", got "${lang}"`);
+
+    const locale = metaContent(document, 'meta[property="og:locale"]');
+    if (locale !== 'en_US') fail(`og:locale should be "en_US", got "${locale}"`);
+
+    if (ok) success(`${file}: html lang=en and og:locale=en_US`);
+  }
+}
+
+/**
+ * Every page, including the 404 document GitHub Pages serves for unknown
+ * paths, must expose a skip link to main and the same primary nav so
+ * keyboard and screen-reader users can leave an error page.
+ */
+function validateSkipLinks() {
+  for (const file of ALL_PAGES) {
+    const filePath = path.join(__dirname, file);
+    if (!fs.existsSync(filePath)) continue;
+    const { document } = new JSDOM(fs.readFileSync(filePath, 'utf-8')).window;
+    let ok = true;
+    const fail = (message) => { ok = false; error(`${file}: ${message}`); };
+
+    const skip = document.querySelector('a.skip-link');
+    if (!skip) {
+      fail('missing skip link');
+    } else if (skip.getAttribute('href') !== '#main') {
+      fail(`skip link href "${skip.getAttribute('href')}" should be "#main"`);
+    }
+
+    if (!document.querySelector('main#main')) fail('missing <main id="main">');
+    if (!document.querySelector('header.site-header')) fail('missing site header');
+    if (!document.querySelector('nav[aria-label="Primary navigation"]')) {
+      fail('missing primary navigation');
+    }
+
+    if (ok) success(`${file}: skip link and primary nav present`);
+  }
+}
+
+/**
+ * robots.txt must advertise the same sitemap this repo ships, and must not
+ * Disallow the indexable URLs listed in that sitemap.
+ */
+function validateRobotsTxt() {
+  const robotsPath = path.join(__dirname, 'robots.txt');
+  if (!fs.existsSync(robotsPath)) {
+    error('robots.txt not found');
+    return;
+  }
+
+  const lines = fs.readFileSync(robotsPath, 'utf-8').split(/\r?\n/).map((line) => line.trim());
+  const sitemapLocs = lines
+    .filter((line) => /^sitemap:/i.test(line))
+    .map((line) => line.replace(/^sitemap:\s*/i, '').trim());
+  const expectedSitemap = `${SITE_URL}sitemap.xml`;
+
+  if (sitemapLocs.length !== 1) {
+    error(`robots.txt: expected exactly 1 Sitemap directive, found ${sitemapLocs.length}`);
+  } else if (sitemapLocs[0] !== expectedSitemap) {
+    error(`robots.txt: Sitemap "${sitemapLocs[0]}" should be "${expectedSitemap}"`);
+  } else {
+    success(`robots.txt: Sitemap points at ${expectedSitemap}`);
+  }
+
+  const disallowPaths = lines
+    .filter((line) => /^disallow:/i.test(line))
+    .map((line) => line.replace(/^disallow:\s*/i, '').trim());
+
+  for (const blocked of disallowPaths) {
+    if (blocked === '/' || blocked === '') {
+      error(`robots.txt: Disallow "${blocked || '/'}" blocks the whole site`);
+    }
+    for (const pageUrl of Object.values(INDEXABLE_PAGES)) {
+      const sitePath = new URL(pageUrl).pathname;
+      if (blocked === sitePath || (blocked !== '/' && sitePath.startsWith(blocked))) {
+        error(`robots.txt: Disallow "${blocked}" would hide ${pageUrl}`);
+      }
+    }
+  }
+}
+
 function validate404() {
   const html404 = fs.readFileSync(path.join(__dirname, '404.html'), 'utf-8');
   const dom = new JSDOM(html404);
@@ -274,7 +415,19 @@ console.log('');
 validateSitemap();
 
 console.log('');
+validateRobotsTxt();
+
+console.log('');
 validateCanonicals();
+
+console.log('');
+validateSocialImages();
+
+console.log('');
+validateLang();
+
+console.log('');
+validateSkipLinks();
 
 console.log('');
 validate404();

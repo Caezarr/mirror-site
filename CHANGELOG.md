@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- SEO check now requires `robots.txt` to advertise `sitemap.xml` and not Disallow indexable URLs
+- `og:locale` on every page; SEO check requires `html lang="en"` and `og:locale=en_US`
+- 404 page now has the same skip link, header, and footer as other pages (absolute `/mirror-site/` paths)
+- `og:image:width` / `og:image:height` (1200×630) and `og:image:type` on every public page; SEO check requires absolute https OG/Twitter image URLs
 - `validate-seo.js` now cross-checks canonical, `og:url`, title, description and sitemap entries for every indexable page
 - `WebSite` JSON-LD node on the home page; privacy and support pages reference it by `@id`
 - Root `CODEOWNERS` for review routing to `@Caezarr`
