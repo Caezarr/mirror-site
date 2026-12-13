@@ -48,6 +48,7 @@ function validateJsonLd(filePath) {
       }
       
       checkForEmptyFields(data, filePath, index + 1);
+      requireOfferPrice(data, filePath, index + 1);
       
       if (data['@graph']) {
         data['@graph'].forEach((item, graphIndex) => {
@@ -85,6 +86,30 @@ function validateJsonLd(filePath) {
   }
   
   success(`${filePath}: Valid JSON-LD (${scripts.length} block(s), ${types.length} type(s))`);
+}
+
+function requireOfferPrice(obj, filePath, blockIndex, path = '') {
+  if (!obj || typeof obj !== 'object') return;
+  if (Array.isArray(obj)) {
+    obj.forEach((item, i) => requireOfferPrice(item, filePath, blockIndex, `${path}[${i}]`));
+    return;
+  }
+  const types = [].concat(obj['@type'] || []);
+  if (types.includes('Offer')) {
+    const where = path || 'root';
+    if (obj.price === undefined || obj.price === '') {
+      error(`${filePath} block ${blockIndex}: Offer at ${where} missing price`);
+    }
+    if (!obj.priceCurrency) {
+      error(`${filePath} block ${blockIndex}: Offer at ${where} missing priceCurrency`);
+    }
+  }
+  for (const [key, value] of Object.entries(obj)) {
+    if (key === '@context' || key === '@type' || key === '@id') continue;
+    if (value && typeof value === 'object') {
+      requireOfferPrice(value, filePath, blockIndex, path ? `${path}.${key}` : key);
+    }
+  }
 }
 
 function checkForEmptyFields(obj, filePath, blockIndex, path = '') {
