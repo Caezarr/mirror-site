@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- 404 page now has the same skip link, header, and footer as other pages (absolute `/mirror-site/` paths)
 - SoftwareApplication `Offer` now includes `price` and `priceCurrency` (Google required fields); JSON-LD check rejects Offers that omit them
 - `og:image:width` / `og:image:height` (1200×630) and `og:image:type` on every public page; SEO check requires absolute https OG/Twitter image URLs
 - `validate-seo.js` now cross-checks canonical, `og:url`, title, description and sitemap entries for every indexable page
