@@ -279,6 +279,36 @@ function validateSocialImages() {
   }
 }
 
+/**
+ * Every page, including the 404 document GitHub Pages serves for unknown
+ * paths, must expose a skip link to main and the same primary nav so
+ * keyboard and screen-reader users can leave an error page.
+ */
+function validateSkipLinks() {
+  for (const file of ALL_PAGES) {
+    const filePath = path.join(__dirname, file);
+    if (!fs.existsSync(filePath)) continue;
+    const { document } = new JSDOM(fs.readFileSync(filePath, 'utf-8')).window;
+    let ok = true;
+    const fail = (message) => { ok = false; error(`${file}: ${message}`); };
+
+    const skip = document.querySelector('a.skip-link');
+    if (!skip) {
+      fail('missing skip link');
+    } else if (skip.getAttribute('href') !== '#main') {
+      fail(`skip link href "${skip.getAttribute('href')}" should be "#main"`);
+    }
+
+    if (!document.querySelector('main#main')) fail('missing <main id="main">');
+    if (!document.querySelector('header.site-header')) fail('missing site header');
+    if (!document.querySelector('nav[aria-label="Primary navigation"]')) {
+      fail('missing primary navigation');
+    }
+
+    if (ok) success(`${file}: skip link and primary nav present`);
+  }
+}
+
 function validate404() {
   const html404 = fs.readFileSync(path.join(__dirname, '404.html'), 'utf-8');
   const dom = new JSDOM(html404);
@@ -325,6 +355,9 @@ validateCanonicals();
 
 console.log('');
 validateSocialImages();
+
+console.log('');
+validateSkipLinks();
 
 console.log('');
 validate404();
