@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - SoftwareApplication JSON-LD no longer includes an incomplete Offer (pricing is not decided)
 
 ### Added
+- `twitter:creator` on privacy and support; SEO check requires title/description to match OG and Twitter cards
 - Privacy policy title is a document heading, not a complementary landmark; effective date is a `<time datetime>`
 - SEO check and html-validate now require a single h1 and sequential heading ranks
 - SEO check now requires `robots.txt` to advertise `sitemap.xml` and not Disallow indexable URLs
@@ -21,5 +22,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Root `CODEOWNERS` for review routing to `@Caezarr`
 
 ### Changed
+- Meta, Open Graph, and Twitter descriptions now reuse each page's own intro copy
 - 2026-12-06: sitemap `lastmod` refreshed (pages changed on 2026-11-18 and 2026-12-06)
 - 2026-10-09: SEO hygiene pass — refreshed `llms.txt` product positioning, updated sitemap lastmod dates

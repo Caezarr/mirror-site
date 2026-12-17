@@ -241,6 +241,44 @@ function metaContent(document, selector) {
 }
 
 /**
+ * Unfurlers copy og:title / twitter:title independently of <title>. If they
+ * drift, search results and share cards disagree. Indexable pages also need
+ * twitter:creator so cards on privacy/support attribute the same account as home.
+ */
+function validateSocialText() {
+  for (const file of ALL_PAGES) {
+    const filePath = path.join(__dirname, file);
+    if (!fs.existsSync(filePath)) continue;
+    const { document } = new JSDOM(fs.readFileSync(filePath, 'utf-8')).window;
+    let ok = true;
+    const fail = (message) => { ok = false; error(`${file}: ${message}`); };
+
+    const title = (document.querySelector('title')?.textContent || '').trim();
+    const description = metaContent(document, 'meta[name="description"]');
+    if (metaContent(document, 'meta[property="og:title"]') !== title) {
+      fail('og:title must match <title>');
+    }
+    if (metaContent(document, 'meta[name="twitter:title"]') !== title) {
+      fail('twitter:title must match <title>');
+    }
+    if (metaContent(document, 'meta[property="og:description"]') !== description) {
+      fail('og:description must match meta description');
+    }
+    if (metaContent(document, 'meta[name="twitter:description"]') !== description) {
+      fail('twitter:description must match meta description');
+    }
+
+    if (Object.prototype.hasOwnProperty.call(INDEXABLE_PAGES, file)) {
+      if (metaContent(document, 'meta[name="twitter:creator"]') !== '@the__caezar') {
+        fail('twitter:creator should be "@the__caezar"');
+      }
+    }
+
+    if (ok) success(`${file}: title and description match OG/Twitter cards`);
+  }
+}
+
+/**
  * Share cards need an absolute https image URL plus the real pixel size of
  * og.png (1200×630). Relative paths get dropped by crawlers; missing
  * width/height makes some unfurlers guess a tiny thumbnail.
@@ -499,6 +537,9 @@ validateRobotsTxt();
 
 console.log('');
 validateCanonicals();
+
+console.log('');
+validateSocialText();
 
 console.log('');
 validateSocialImages();
