@@ -241,6 +241,44 @@ function metaContent(document, selector) {
 }
 
 /**
+ * Unfurlers copy og:title / twitter:title independently of <title>. If they
+ * drift, search results and share cards disagree. Indexable pages also need
+ * twitter:creator so cards on privacy/support attribute the same account as home.
+ */
+function validateSocialText() {
+  for (const file of ALL_PAGES) {
+    const filePath = path.join(__dirname, file);
+    if (!fs.existsSync(filePath)) continue;
+    const { document } = new JSDOM(fs.readFileSync(filePath, 'utf-8')).window;
+    let ok = true;
+    const fail = (message) => { ok = false; error(`${file}: ${message}`); };
+
+    const title = (document.querySelector('title')?.textContent || '').trim();
+    const description = metaContent(document, 'meta[name="description"]');
+    if (metaContent(document, 'meta[property="og:title"]') !== title) {
+      fail('og:title must match <title>');
+    }
+    if (metaContent(document, 'meta[name="twitter:title"]') !== title) {
+      fail('twitter:title must match <title>');
+    }
+    if (metaContent(document, 'meta[property="og:description"]') !== description) {
+      fail('og:description must match meta description');
+    }
+    if (metaContent(document, 'meta[name="twitter:description"]') !== description) {
+      fail('twitter:description must match meta description');
+    }
+
+    if (Object.prototype.hasOwnProperty.call(INDEXABLE_PAGES, file)) {
+      if (metaContent(document, 'meta[name="twitter:creator"]') !== '@the__caezar') {
+        fail('twitter:creator should be "@the__caezar"');
+      }
+    }
+
+    if (ok) success(`${file}: title and description match OG/Twitter cards`);
+  }
+}
+
+/**
  * Share cards need an absolute https image URL plus the real pixel size of
  * og.png (1200×630). Relative paths get dropped by crawlers; missing
  * width/height makes some unfurlers guess a tiny thumbnail.
@@ -373,6 +411,170 @@ function validateRobotsTxt() {
   }
 }
 
+/**
+ * One h1 per page, not buried in complementary/navigation landmarks, and
+ * heading ranks that increase by at most one so the outline is usable.
+ */
+function validateHeadings() {
+  for (const file of ALL_PAGES) {
+    const filePath = path.join(__dirname, file);
+    if (!fs.existsSync(filePath)) continue;
+    const { document } = new JSDOM(fs.readFileSync(filePath, 'utf-8')).window;
+    let ok = true;
+    const fail = (message) => { ok = false; error(`${file}: ${message}`); };
+
+    const headings = [...document.querySelectorAll('h1, h2, h3, h4, h5, h6')];
+    const h1s = headings.filter((el) => el.tagName === 'H1');
+    if (h1s.length !== 1) {
+      fail(`expected exactly 1 h1, found ${h1s.length}`);
+    } else if (h1s[0].closest('aside, nav, footer')) {
+      fail('h1 must not be inside aside, nav, or footer');
+    }
+
+    let prev = 0;
+    for (const heading of headings) {
+      const level = Number(heading.tagName[1]);
+      if (prev === 0 && level !== 1) {
+        fail(`first heading is ${heading.tagName}, expected H1`);
+      } else if (prev && level > prev + 1) {
+        fail(`heading jumps from h${prev} to h${level}`);
+      }
+      prev = level;
+    }
+
+    if (ok) success(`${file}: one h1 and sequential heading order`);
+  }
+}
+
+const SOFTWARE_ID = `${SITE_URL}#software`;
+
+function jsonLdBlocks(filePath) {
+  const { document } = new JSDOM(fs.readFileSync(filePath, 'utf-8')).window;
+  return [...document.querySelectorAll('script[type="application/ld+json"]')].map((script) => JSON.parse(script.textContent));
+}
+
+function jsonLdItems(filePath) {
+  const items = [];
+  for (const block of jsonLdBlocks(filePath)) {
+    if (block['@graph']) items.push(...block['@graph']);
+    else items.push(block);
+  }
+  return items;
+}
+
+/**
+ * featureList is taken from the homepage principle headings. Privacy and
+ * support WebPage nodes point at the SoftwareApplication @id, and the
+ * privacy datePublished matches the visible effective date.
+ */
+function validateStructuredDataLinks() {
+  const homePath = path.join(__dirname, 'index.html');
+  const { document: home } = new JSDOM(fs.readFileSync(homePath, 'utf-8')).window;
+  const app = jsonLdItems(homePath).find((item) => item['@type'] === 'SoftwareApplication');
+  if (!app) {
+    error('index.html: SoftwareApplication JSON-LD missing');
+    return;
+  }
+
+  let ok = true;
+  if (app.inLanguage !== 'en') {
+    ok = false;
+    error(`index.html: SoftwareApplication inLanguage should be "en", got "${app.inLanguage || ''}"`);
+  }
+  if (!Array.isArray(app.featureList) || app.featureList.length === 0) {
+    ok = false;
+    error('index.html: SoftwareApplication is missing featureList');
+  } else {
+    const headings = [...home.querySelectorAll('.cards h3')].map((el) => el.textContent.trim());
+    for (const name of headings) {
+      if (!app.featureList.includes(name)) {
+        ok = false;
+        error(`index.html: featureList missing on-page principle "${name}"`);
+      }
+    }
+  }
+  if (ok) success('index.html: SoftwareApplication featureList matches principle headings');
+
+  const subpages = {
+    'privacy/index.html': (doc, page) => {
+      const published = (doc.querySelector('time[datetime]')?.getAttribute('datetime') || '').trim();
+      if (!published) {
+        error('privacy/index.html: missing time[datetime] for the policy effective date');
+        return;
+      }
+      if (page.datePublished !== published) {
+        error(`privacy/index.html: WebPage datePublished "${page.datePublished || ''}" should be "${published}"`);
+      } else {
+        success('privacy/index.html: WebPage datePublished matches the effective date');
+      }
+    }
+  };
+
+  for (const file of ['privacy/index.html', 'support/index.html']) {
+    const filePath = path.join(__dirname, file);
+    const page = jsonLdItems(filePath).find((item) => item['@type'] === 'WebPage');
+    if (!page) {
+      error(`${file}: WebPage JSON-LD missing`);
+      continue;
+    }
+    const aboutId = page.about && page.about['@id'];
+    if (aboutId !== SOFTWARE_ID) {
+      error(`${file}: WebPage about @id should be "${SOFTWARE_ID}"`);
+    } else {
+      success(`${file}: WebPage about points at SoftwareApplication`);
+    }
+    if (subpages[file]) {
+      const { document } = new JSDOM(fs.readFileSync(filePath, 'utf-8')).window;
+      subpages[file](document, page);
+    }
+  }
+}
+
+/**
+ * Google's SoftwareApplication rich result requires Offer.price when an
+ * Offer is present. Pricing is not decided, so the app node must omit
+ * offers entirely rather than ship an incomplete or invented price.
+ */
+function validateNoOffer() {
+  const filePath = path.join(__dirname, 'index.html');
+  const { document } = new JSDOM(fs.readFileSync(filePath, 'utf-8')).window;
+  const scripts = document.querySelectorAll('script[type="application/ld+json"]');
+  let sawApp = false;
+  let ok = true;
+
+  const visit = (obj) => {
+    if (!obj || typeof obj !== 'object') return;
+    if (Array.isArray(obj)) {
+      obj.forEach(visit);
+      return;
+    }
+    const types = [].concat(obj['@type'] || []);
+    if (types.includes('SoftwareApplication')) {
+      sawApp = true;
+      if (Object.prototype.hasOwnProperty.call(obj, 'offers')) {
+        ok = false;
+        error('index.html: SoftwareApplication must not declare offers; pricing is not decided');
+      }
+    }
+    if (types.includes('Offer')) {
+      ok = false;
+      error('index.html: JSON-LD must not include an Offer (pricing is not decided)');
+    }
+    if (obj['@graph']) visit(obj['@graph']);
+    for (const [key, value] of Object.entries(obj)) {
+      if (key.startsWith('@')) continue;
+      if (value && typeof value === 'object') visit(value);
+    }
+  };
+
+  scripts.forEach((script) => visit(JSON.parse(script.textContent)));
+  if (!sawApp) {
+    error('index.html: SoftwareApplication JSON-LD missing');
+    return;
+  }
+  if (ok) success('index.html: SoftwareApplication has no Offer or price');
+}
+
 function validate404() {
   const html404 = fs.readFileSync(path.join(__dirname, '404.html'), 'utf-8');
   const dom = new JSDOM(html404);
@@ -421,6 +623,9 @@ console.log('');
 validateCanonicals();
 
 console.log('');
+validateSocialText();
+
+console.log('');
 validateSocialImages();
 
 console.log('');
@@ -428,6 +633,15 @@ validateLang();
 
 console.log('');
 validateSkipLinks();
+
+console.log('');
+validateHeadings();
+
+console.log('');
+validateStructuredDataLinks();
+
+console.log('');
+validateNoOffer();
 
 console.log('');
 validate404();

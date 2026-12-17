@@ -190,8 +190,8 @@ h3 { font-size: 1.6rem; }
   padding: 100px 0 130px;
 }
 
-.document-layout aside { align-self: start; position: sticky; top: 40px; }
-.document-layout aside h1 { font-size: clamp(2.8rem, 5vw, 5rem); }
+.document-layout .document-meta { align-self: start; position: sticky; top: 40px; }
+.document-layout .document-meta h1 { font-size: clamp(2.8rem, 5vw, 5rem); }
 .updated { color: var(--muted); font-size: 0.92rem; }
 .document { max-width: 760px; }
 .document-intro { margin-top: 0; color: var(--ink); font-size: 1.35rem; }
@@ -229,7 +229,7 @@ footer {
   .status-panel { grid-template-columns: 1fr; gap: 38px; }
   .cards,
   .support-grid { grid-template-columns: 1fr; }
-  .document-layout aside { position: static; }
+  .document-layout .document-meta { position: static; }
   .support-grid article { min-height: 0; }
   .number { margin-bottom: 28px; }
 }
