@@ -446,6 +446,90 @@ function validateHeadings() {
   }
 }
 
+const SOFTWARE_ID = `${SITE_URL}#software`;
+
+function jsonLdBlocks(filePath) {
+  const { document } = new JSDOM(fs.readFileSync(filePath, 'utf-8')).window;
+  return [...document.querySelectorAll('script[type="application/ld+json"]')].map((script) => JSON.parse(script.textContent));
+}
+
+function jsonLdItems(filePath) {
+  const items = [];
+  for (const block of jsonLdBlocks(filePath)) {
+    if (block['@graph']) items.push(...block['@graph']);
+    else items.push(block);
+  }
+  return items;
+}
+
+/**
+ * featureList is taken from the homepage principle headings. Privacy and
+ * support WebPage nodes point at the SoftwareApplication @id, and the
+ * privacy datePublished matches the visible effective date.
+ */
+function validateStructuredDataLinks() {
+  const homePath = path.join(__dirname, 'index.html');
+  const { document: home } = new JSDOM(fs.readFileSync(homePath, 'utf-8')).window;
+  const app = jsonLdItems(homePath).find((item) => item['@type'] === 'SoftwareApplication');
+  if (!app) {
+    error('index.html: SoftwareApplication JSON-LD missing');
+    return;
+  }
+
+  let ok = true;
+  if (app.inLanguage !== 'en') {
+    ok = false;
+    error(`index.html: SoftwareApplication inLanguage should be "en", got "${app.inLanguage || ''}"`);
+  }
+  if (!Array.isArray(app.featureList) || app.featureList.length === 0) {
+    ok = false;
+    error('index.html: SoftwareApplication is missing featureList');
+  } else {
+    const headings = [...home.querySelectorAll('.cards h3')].map((el) => el.textContent.trim());
+    for (const name of headings) {
+      if (!app.featureList.includes(name)) {
+        ok = false;
+        error(`index.html: featureList missing on-page principle "${name}"`);
+      }
+    }
+  }
+  if (ok) success('index.html: SoftwareApplication featureList matches principle headings');
+
+  const subpages = {
+    'privacy/index.html': (doc, page) => {
+      const published = (doc.querySelector('time[datetime]')?.getAttribute('datetime') || '').trim();
+      if (!published) {
+        error('privacy/index.html: missing time[datetime] for the policy effective date');
+        return;
+      }
+      if (page.datePublished !== published) {
+        error(`privacy/index.html: WebPage datePublished "${page.datePublished || ''}" should be "${published}"`);
+      } else {
+        success('privacy/index.html: WebPage datePublished matches the effective date');
+      }
+    }
+  };
+
+  for (const file of ['privacy/index.html', 'support/index.html']) {
+    const filePath = path.join(__dirname, file);
+    const page = jsonLdItems(filePath).find((item) => item['@type'] === 'WebPage');
+    if (!page) {
+      error(`${file}: WebPage JSON-LD missing`);
+      continue;
+    }
+    const aboutId = page.about && page.about['@id'];
+    if (aboutId !== SOFTWARE_ID) {
+      error(`${file}: WebPage about @id should be "${SOFTWARE_ID}"`);
+    } else {
+      success(`${file}: WebPage about points at SoftwareApplication`);
+    }
+    if (subpages[file]) {
+      const { document } = new JSDOM(fs.readFileSync(filePath, 'utf-8')).window;
+      subpages[file](document, page);
+    }
+  }
+}
+
 /**
  * Google's SoftwareApplication rich result requires Offer.price when an
  * Offer is present. Pricing is not decided, so the app node must omit
@@ -552,6 +636,9 @@ validateSkipLinks();
 
 console.log('');
 validateHeadings();
+
+console.log('');
+validateStructuredDataLinks();
 
 console.log('');
 validateNoOffer();

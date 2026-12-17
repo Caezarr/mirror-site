@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - SoftwareApplication JSON-LD no longer includes an incomplete Offer (pricing is not decided)
 
 ### Added
+- SoftwareApplication `featureList` from the homepage principles; privacy/support WebPage `about` the app; privacy `datePublished` from the effective date
 - `twitter:creator` on privacy and support; SEO check requires title/description to match OG and Twitter cards
 - Privacy policy title is a document heading, not a complementary landmark; effective date is a `<time datetime>`
 - SEO check and html-validate now require a single h1 and sequential heading ranks
