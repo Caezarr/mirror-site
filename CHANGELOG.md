@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Removed
+- SoftwareApplication JSON-LD no longer includes an incomplete Offer (pricing is not decided)
+
 ### Added
 - SEO check now requires `robots.txt` to advertise `sitemap.xml` and not Disallow indexable URLs
 - `og:locale` on every page; SEO check requires `html lang="en"` and `og:locale=en_US`

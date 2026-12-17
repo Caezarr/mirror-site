@@ -373,6 +373,51 @@ function validateRobotsTxt() {
   }
 }
 
+/**
+ * Google's SoftwareApplication rich result requires Offer.price when an
+ * Offer is present. Pricing is not decided, so the app node must omit
+ * offers entirely rather than ship an incomplete or invented price.
+ */
+function validateNoOffer() {
+  const filePath = path.join(__dirname, 'index.html');
+  const { document } = new JSDOM(fs.readFileSync(filePath, 'utf-8')).window;
+  const scripts = document.querySelectorAll('script[type="application/ld+json"]');
+  let sawApp = false;
+  let ok = true;
+
+  const visit = (obj) => {
+    if (!obj || typeof obj !== 'object') return;
+    if (Array.isArray(obj)) {
+      obj.forEach(visit);
+      return;
+    }
+    const types = [].concat(obj['@type'] || []);
+    if (types.includes('SoftwareApplication')) {
+      sawApp = true;
+      if (Object.prototype.hasOwnProperty.call(obj, 'offers')) {
+        ok = false;
+        error('index.html: SoftwareApplication must not declare offers; pricing is not decided');
+      }
+    }
+    if (types.includes('Offer')) {
+      ok = false;
+      error('index.html: JSON-LD must not include an Offer (pricing is not decided)');
+    }
+    if (obj['@graph']) visit(obj['@graph']);
+    for (const [key, value] of Object.entries(obj)) {
+      if (key.startsWith('@')) continue;
+      if (value && typeof value === 'object') visit(value);
+    }
+  };
+
+  scripts.forEach((script) => visit(JSON.parse(script.textContent)));
+  if (!sawApp) {
+    error('index.html: SoftwareApplication JSON-LD missing');
+    return;
+  }
+  if (ok) success('index.html: SoftwareApplication has no Offer or price');
+}
+
 function validate404() {
   const html404 = fs.readFileSync(path.join(__dirname, '404.html'), 'utf-8');
   const dom = new JSDOM(html404);
@@ -428,6 +473,9 @@ validateLang();
 
 console.log('');
 validateSkipLinks();
+
+console.log('');
+validateNoOffer();
 
 console.log('');
 validate404();
