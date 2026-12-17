@@ -374,6 +374,41 @@ function validateRobotsTxt() {
 }
 
 /**
+ * One h1 per page, not buried in complementary/navigation landmarks, and
+ * heading ranks that increase by at most one so the outline is usable.
+ */
+function validateHeadings() {
+  for (const file of ALL_PAGES) {
+    const filePath = path.join(__dirname, file);
+    if (!fs.existsSync(filePath)) continue;
+    const { document } = new JSDOM(fs.readFileSync(filePath, 'utf-8')).window;
+    let ok = true;
+    const fail = (message) => { ok = false; error(`${file}: ${message}`); };
+
+    const headings = [...document.querySelectorAll('h1, h2, h3, h4, h5, h6')];
+    const h1s = headings.filter((el) => el.tagName === 'H1');
+    if (h1s.length !== 1) {
+      fail(`expected exactly 1 h1, found ${h1s.length}`);
+    } else if (h1s[0].closest('aside, nav, footer')) {
+      fail('h1 must not be inside aside, nav, or footer');
+    }
+
+    let prev = 0;
+    for (const heading of headings) {
+      const level = Number(heading.tagName[1]);
+      if (prev === 0 && level !== 1) {
+        fail(`first heading is ${heading.tagName}, expected H1`);
+      } else if (prev && level > prev + 1) {
+        fail(`heading jumps from h${prev} to h${level}`);
+      }
+      prev = level;
+    }
+
+    if (ok) success(`${file}: one h1 and sequential heading order`);
+  }
+}
+
+/**
  * Google's SoftwareApplication rich result requires Offer.price when an
  * Offer is present. Pricing is not decided, so the app node must omit
  * offers entirely rather than ship an incomplete or invented price.
@@ -473,6 +508,9 @@ validateLang();
 
 console.log('');
 validateSkipLinks();
+
+console.log('');
+validateHeadings();
 
 console.log('');
 validateNoOffer();

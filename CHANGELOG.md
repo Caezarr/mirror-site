@@ -10,6 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - SoftwareApplication JSON-LD no longer includes an incomplete Offer (pricing is not decided)
 
 ### Added
+- Privacy policy title is a document heading, not a complementary landmark; effective date is a `<time datetime>`
+- SEO check and html-validate now require a single h1 and sequential heading ranks
 - SEO check now requires `robots.txt` to advertise `sitemap.xml` and not Disallow indexable URLs
 - `og:locale` on every page; SEO check requires `html lang="en"` and `og:locale=en_US`
 - 404 page now has the same skip link, header, and footer as other pages (absolute `/mirror-site/` paths)
