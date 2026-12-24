@@ -22,7 +22,10 @@ let failures = 0;
 
 /** Map a reference found in `fromFile` to a repo path, or null if external. */
 function toRepoPath(ref, fromFile) {
-  if (!ref || ref.startsWith('#') || /^(mailto|tel|data):/.test(ref)) return null;
+  // MAILTO:/TEL:/DATA: (any case) and protocol-relative //host/... are not repo files.
+  if (!ref || ref.startsWith('#') || /^(mailto|tel|data):/i.test(ref) || ref.startsWith('//')) {
+    return null;
+  }
   let p;
   if (ref.startsWith(SITE_URL)) p = ref.slice(SITE_URL.length);
   else if (/^[a-z]+:\/\//i.test(ref)) return null;
@@ -73,6 +76,8 @@ for (const page of PAGES) {
 
 const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'site.webmanifest'), 'utf-8'));
 for (const icon of manifest.icons || []) check(icon.src, 'site.webmanifest', 'icon');
+check(manifest.start_url, 'site.webmanifest', 'start_url');
+check(manifest.scope, 'site.webmanifest', 'scope');
 
 if (failures) {
   console.error(`\n❌ ${failures} broken link(s) or asset(s)`);
