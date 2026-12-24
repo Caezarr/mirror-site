@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - SoftwareApplication JSON-LD no longer includes an incomplete Offer (pricing is not decided)
 
 ### Added
+- Link checker now resolves every sitemap.xml `<loc>` and JSON-LD `url`/`logo`/`image` to a file in the repo
 - `site.webmanifest` `scope` is `/mirror-site/` so start URL and scope match the GitHub Pages prefix
 - SoftwareApplication `featureList` from the homepage principles; privacy/support WebPage `about` the app; privacy `datePublished` from the effective date
 - `twitter:creator` on privacy and support; SEO check requires title/description to match OG and Twitter cards
