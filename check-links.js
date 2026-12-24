@@ -3,11 +3,11 @@
  * Offline link and asset checker for the static site.
  *
  * Resolves every local href/src in the HTML pages (and manifest icons) to a
- * file in the repository. Also checks sitemap.xml <loc> URLs and JSON-LD
- * url/logo/image values. Absolute paths under /mirror-site/ and absolute
- * URLs on https://caezarr.github.io/mirror-site/ are mapped to the repo root,
- * matching how GitHub Pages serves this project site. External URLs are not
- * fetched, so the check is deterministic in CI.
+ * file in the repository. Also checks sitemap.xml <loc> URLs, JSON-LD
+ * url/logo/image values, and local site URLs in llms.txt. Absolute paths
+ * under /mirror-site/ and absolute URLs on https://caezarr.github.io/mirror-site/
+ * are mapped to the repo root, matching how GitHub Pages serves this project
+ * site. External URLs are not fetched, so the check is deterministic in CI.
  */
 
 const fs = require('fs');
@@ -133,6 +133,21 @@ if (!fs.existsSync(sitemapPath)) {
     const loc = entry && entry.loc != null ? String(entry.loc) : '';
     check(loc, 'sitemap.xml', '<loc>', { local: true });
   }
+}
+
+const llmsPath = path.join(ROOT, 'llms.txt');
+if (!fs.existsSync(llmsPath)) {
+  failures++;
+  console.error('❌ llms.txt: file not found');
+} else {
+  const llms = fs.readFileSync(llmsPath, 'utf-8');
+  const escaped = SITE_URL.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const localUrls = llms.match(new RegExp(`${escaped}[^\\s)]*`, 'g')) || [];
+  if (localUrls.length === 0) {
+    failures++;
+    console.error('❌ llms.txt: no local site URLs found');
+  }
+  for (const url of localUrls) check(url, 'llms.txt', 'local URL', { local: true });
 }
 
 if (failures) {
