@@ -10,6 +10,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - SoftwareApplication JSON-LD no longer includes an incomplete Offer (pricing is not decided)
 
 ### Added
+- Link checker now resolves every local `https://caezarr.github.io/mirror-site/...` URL in `llms.txt`
+- Link checker now resolves every sitemap.xml `<loc>` and JSON-LD `url`/`logo`/`image` to a file in the repo
+- `site.webmanifest` `scope` is `/mirror-site/` so start URL and scope match the GitHub Pages prefix
 - SoftwareApplication `featureList` from the homepage principles; privacy/support WebPage `about` the app; privacy `datePublished` from the effective date
 - `twitter:creator` on privacy and support; SEO check requires title/description to match OG and Twitter cards
 - Privacy policy title is a document heading, not a complementary landmark; effective date is a `<time datetime>`
@@ -23,6 +26,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Root `CODEOWNERS` for review routing to `@Caezarr`
 
 ### Changed
+- 2026-12-24: sitemap `lastmod` refreshed
+- Link checker treats `MAILTO:`/`TEL:`/`DATA:` case-insensitively and protocol-relative `//…` URLs as external; `site.webmanifest` `start_url` is `/mirror-site/`
 - Meta, Open Graph, and Twitter descriptions now reuse each page's own intro copy
 - 2026-12-06: sitemap `lastmod` refreshed (pages changed on 2026-11-18 and 2026-12-06)
 - 2026-10-09: SEO hygiene pass — refreshed `llms.txt` product positioning, updated sitemap lastmod dates
