@@ -450,6 +450,8 @@ const SOFTWARE_ID = `${SITE_URL}#software`;
 const WEBSITE_ID = `${SITE_URL}#website`;
 const WEBPAGE_ID = `${SITE_URL}#webpage`;
 const PRIMARY_IMAGE_ID = `${SITE_URL}#primaryimage`;
+const LOGO_IMAGE_URL = `${SITE_URL}logo.png`;
+const LOGO_SIZE = 512;
 
 function jsonLdBlocks(filePath) {
   const { document } = new JSDOM(fs.readFileSync(filePath, 'utf-8')).window;
@@ -593,6 +595,62 @@ function validateHomePageGraph() {
 }
 
 /**
+ * Google's Organization logo guidelines require a crawlable image at least
+ * 112×112px that represents the brand, not a 1200×630 share card. The logo
+ * is nested on Organization so it does not duplicate the og.png ImageObject
+ * at @graph level.
+ */
+function validateOrganizationLogo() {
+  const filePath = path.join(__dirname, 'index.html');
+  const org = jsonLdItems(filePath).find((item) => item['@type'] === 'Organization');
+  if (!org) {
+    error('index.html: Organization JSON-LD missing');
+    return;
+  }
+
+  const logo = org.logo;
+  if (!logo || typeof logo === 'string') {
+    error('index.html: Organization.logo must be an ImageObject, not a URL string');
+    return;
+  }
+  if (logo['@type'] !== 'ImageObject') {
+    error('index.html: Organization.logo @type should be ImageObject');
+    return;
+  }
+
+  let ok = true;
+  const logoUrl = logo.url || logo.contentUrl || '';
+  if (logoUrl !== LOGO_IMAGE_URL) {
+    ok = false;
+    error(`index.html: Organization.logo url should be "${LOGO_IMAGE_URL}"`);
+  }
+  if (/og\.png$/i.test(logoUrl)) {
+    ok = false;
+    error('index.html: Organization.logo must not use the OG share image');
+  }
+  const width = Number(logo.width);
+  const height = Number(logo.height);
+  if (width !== LOGO_SIZE) {
+    ok = false;
+    error(`index.html: Organization.logo width should be ${LOGO_SIZE}, got "${logo.width}"`);
+  }
+  if (height !== LOGO_SIZE) {
+    ok = false;
+    error(`index.html: Organization.logo height should be ${LOGO_SIZE}, got "${logo.height}"`);
+  }
+  if (width !== height) {
+    ok = false;
+    error(`index.html: Organization.logo must be square, got ${width}×${height}`);
+  }
+  if (width < 112 || height < 112) {
+    ok = false;
+    error(`index.html: Organization.logo must be at least 112×112px, got ${width}×${height}`);
+  }
+
+  if (ok) success(`index.html: Organization.logo is a ${LOGO_SIZE}×${LOGO_SIZE} ImageObject`);
+}
+
+/**
  * Google's SoftwareApplication rich result requires Offer.price when an
  * Offer is present. Pricing is not decided, so the app node must omit
  * offers entirely rather than ship an incomplete or invented price.
@@ -704,6 +762,9 @@ validateStructuredDataLinks();
 
 console.log('');
 validateHomePageGraph();
+
+console.log('');
+validateOrganizationLogo();
 
 console.log('');
 validateNoOffer();
