@@ -10,6 +10,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - SoftwareApplication JSON-LD no longer includes an incomplete Offer (pricing is not decided)
 
 ### Added
+- 512×512 PNG favicon, `apple-touch-icon`, and web manifest icon (`logo.png`) so Google Search can pick a raster icon larger than 48×48
+- Organization `logo` is a 512×512 `ImageObject` (`logo.png`) instead of the 1200×630 OG banner, matching Google's 112×112 minimum
+- Homepage JSON-LD now includes a WebPage (`mainEntity` the app) and an ImageObject for `og.png` with width, height, and caption
 - Link checker now resolves every local `https://caezarr.github.io/mirror-site/...` URL in `llms.txt`
 - Link checker now resolves every sitemap.xml `<loc>` and JSON-LD `url`/`logo`/`image` to a file in the repo
 - `site.webmanifest` `scope` is `/mirror-site/` so start URL and scope match the GitHub Pages prefix

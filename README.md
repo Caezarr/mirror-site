@@ -38,7 +38,7 @@ Open <http://localhost:8000/>. Home, `/privacy/` and `/support/` load with style
 
 ```
 index.html, privacy/, support/, 404.html   pages
-styles.css, favicon.svg, og.png            shared assets (og.svg is the source of og.png)
+styles.css, favicon.svg, logo.png, og.png  shared assets (og.svg is the source of og.png)
 sitemap.xml, robots.txt, site.webmanifest  crawler and browser metadata
 llms.txt, humans.txt, .well-known/         plain-text site info and security.txt
 validate-seo.js, check-links.js            checks run by npm test

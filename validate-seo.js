@@ -447,6 +447,11 @@ function validateHeadings() {
 }
 
 const SOFTWARE_ID = `${SITE_URL}#software`;
+const WEBSITE_ID = `${SITE_URL}#website`;
+const WEBPAGE_ID = `${SITE_URL}#webpage`;
+const PRIMARY_IMAGE_ID = `${SITE_URL}#primaryimage`;
+const LOGO_IMAGE_URL = `${SITE_URL}logo.png`;
+const LOGO_SIZE = 512;
 
 function jsonLdBlocks(filePath) {
   const { document } = new JSDOM(fs.readFileSync(filePath, 'utf-8')).window;
@@ -527,6 +532,189 @@ function validateStructuredDataLinks() {
       const { document } = new JSDOM(fs.readFileSync(filePath, 'utf-8')).window;
       subpages[file](document, page);
     }
+  }
+}
+
+/**
+ * Privacy and support are already WebPage nodes that point at #website and
+ * #software. The homepage document was only SoftwareApplication + WebSite,
+ * so crawlers had no WebPage whose mainEntity is the app, and og.png was a
+ * bare URL without width, height, or caption.
+ */
+function validateHomePageGraph() {
+  const filePath = path.join(__dirname, 'index.html');
+  const items = jsonLdItems(filePath);
+  const page = items.find((item) => item['@type'] === 'WebPage');
+  const image = items.find((item) => item['@type'] === 'ImageObject');
+  const app = items.find((item) => item['@type'] === 'SoftwareApplication');
+  const site = items.find((item) => item['@type'] === 'WebSite');
+  let ok = true;
+  const fail = (message) => { ok = false; error(message); };
+
+  if (!page) {
+    fail('index.html: homepage is missing WebPage JSON-LD');
+  } else {
+    if (page['@id'] !== WEBPAGE_ID) fail(`index.html: WebPage @id should be "${WEBPAGE_ID}"`);
+    if (page.url !== SITE_URL) fail(`index.html: WebPage url should be "${SITE_URL}"`);
+    if ((page.mainEntity && page.mainEntity['@id']) !== SOFTWARE_ID) {
+      fail(`index.html: WebPage mainEntity @id should be "${SOFTWARE_ID}"`);
+    }
+    if ((page.about && page.about['@id']) !== SOFTWARE_ID) {
+      fail(`index.html: WebPage about @id should be "${SOFTWARE_ID}"`);
+    }
+    if ((page.isPartOf && page.isPartOf['@id']) !== WEBSITE_ID) {
+      fail(`index.html: WebPage isPartOf @id should be "${WEBSITE_ID}"`);
+    }
+    if ((page.primaryImageOfPage && page.primaryImageOfPage['@id']) !== PRIMARY_IMAGE_ID) {
+      fail(`index.html: WebPage primaryImageOfPage @id should be "${PRIMARY_IMAGE_ID}"`);
+    }
+  }
+
+  if (!image) {
+    fail('index.html: homepage is missing ImageObject JSON-LD for og.png');
+  } else {
+    if (image['@id'] !== PRIMARY_IMAGE_ID) fail(`index.html: ImageObject @id should be "${PRIMARY_IMAGE_ID}"`);
+    if ((image.url || image.contentUrl) !== OG_IMAGE_URL) {
+      fail(`index.html: ImageObject url should be "${OG_IMAGE_URL}"`);
+    }
+    if (Number(image.width) !== 1200) fail(`index.html: ImageObject width should be 1200, got "${image.width}"`);
+    if (Number(image.height) !== 630) fail(`index.html: ImageObject height should be 630, got "${image.height}"`);
+    if (!(image.caption || '').toString().trim()) fail('index.html: ImageObject is missing caption');
+  }
+
+  const appImageId = app && app.image && typeof app.image === 'object' ? app.image['@id'] : '';
+  if (appImageId !== PRIMARY_IMAGE_ID) {
+    fail(`index.html: SoftwareApplication.image should reference "${PRIMARY_IMAGE_ID}"`);
+  }
+
+  if (site && !(site.description || '').toString().trim()) {
+    fail('index.html: WebSite JSON-LD is missing description');
+  }
+
+  if (ok) success('index.html: WebPage mainEntity and ImageObject 1200×630 are consistent');
+}
+
+/**
+ * Google's Organization logo guidelines require a crawlable image at least
+ * 112×112px that represents the brand, not a 1200×630 share card. The logo
+ * is nested on Organization so it does not duplicate the og.png ImageObject
+ * at @graph level.
+ */
+function validateOrganizationLogo() {
+  const filePath = path.join(__dirname, 'index.html');
+  const org = jsonLdItems(filePath).find((item) => item['@type'] === 'Organization');
+  if (!org) {
+    error('index.html: Organization JSON-LD missing');
+    return;
+  }
+
+  const logo = org.logo;
+  if (!logo || typeof logo === 'string') {
+    error('index.html: Organization.logo must be an ImageObject, not a URL string');
+    return;
+  }
+  if (logo['@type'] !== 'ImageObject') {
+    error('index.html: Organization.logo @type should be ImageObject');
+    return;
+  }
+
+  let ok = true;
+  const logoUrl = logo.url || logo.contentUrl || '';
+  if (logoUrl !== LOGO_IMAGE_URL) {
+    ok = false;
+    error(`index.html: Organization.logo url should be "${LOGO_IMAGE_URL}"`);
+  }
+  if (/og\.png$/i.test(logoUrl)) {
+    ok = false;
+    error('index.html: Organization.logo must not use the OG share image');
+  }
+  const width = Number(logo.width);
+  const height = Number(logo.height);
+  if (width !== LOGO_SIZE) {
+    ok = false;
+    error(`index.html: Organization.logo width should be ${LOGO_SIZE}, got "${logo.width}"`);
+  }
+  if (height !== LOGO_SIZE) {
+    ok = false;
+    error(`index.html: Organization.logo height should be ${LOGO_SIZE}, got "${logo.height}"`);
+  }
+  if (width !== height) {
+    ok = false;
+    error(`index.html: Organization.logo must be square, got ${width}×${height}`);
+  }
+  if (width < 112 || height < 112) {
+    ok = false;
+    error(`index.html: Organization.logo must be at least 112×112px, got ${width}×${height}`);
+  }
+
+  if (ok) success(`index.html: Organization.logo is a ${LOGO_SIZE}×${LOGO_SIZE} ImageObject`);
+}
+
+/**
+ * Google Search recommends a square raster favicon larger than 48×48 in
+ * addition to SVG. Every page (including 404) must expose the 512×512 PNG
+ * as rel=icon and apple-touch-icon, and the manifest must list it.
+ */
+function validateFavicon() {
+  const expectedHref = {
+    'index.html': './logo.png',
+    'privacy/index.html': '../logo.png',
+    'support/index.html': '../logo.png',
+    '404.html': '/mirror-site/logo.png'
+  };
+
+  for (const file of ALL_PAGES) {
+    const filePath = path.join(__dirname, file);
+    if (!fs.existsSync(filePath)) continue;
+    const { document } = new JSDOM(fs.readFileSync(filePath, 'utf-8')).window;
+    let ok = true;
+    const fail = (message) => { ok = false; error(`${file}: ${message}`); };
+    const href = expectedHref[file];
+
+    const png = document.querySelector('link[rel="icon"][type="image/png"]');
+    if (!png) {
+      fail('missing PNG favicon link');
+    } else {
+      if (png.getAttribute('href') !== href) {
+        fail(`PNG favicon href "${png.getAttribute('href')}" should be "${href}"`);
+      }
+      const sizes = (png.getAttribute('sizes') || '').trim();
+      const match = /^(\d+)x(\d+)$/.exec(sizes);
+      if (!match) {
+        fail(`PNG favicon sizes should be like "512x512", got "${sizes}"`);
+      } else {
+        const width = Number(match[1]);
+        const height = Number(match[2]);
+        if (width !== height) fail(`PNG favicon must be square, got ${sizes}`);
+        if (width < 48) fail(`PNG favicon should be larger than 48×48, got ${sizes}`);
+      }
+    }
+
+    const apple = document.querySelector('link[rel="apple-touch-icon"]');
+    if (!apple) {
+      fail('missing apple-touch-icon');
+    } else if (apple.getAttribute('href') !== href) {
+      fail(`apple-touch-icon href "${apple.getAttribute('href')}" should be "${href}"`);
+    }
+
+    if (ok) success(`${file}: PNG favicon and apple-touch-icon point at logo.png`);
+  }
+
+  const manifestPath = path.join(__dirname, 'site.webmanifest');
+  if (!fs.existsSync(manifestPath)) {
+    error('site.webmanifest not found');
+    return;
+  }
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf-8'));
+  const pngIcon = (manifest.icons || []).find((icon) => icon.type === 'image/png');
+  if (!pngIcon) {
+    error('site.webmanifest: missing image/png icon');
+  } else if (pngIcon.src !== './logo.png') {
+    error(`site.webmanifest: PNG icon src "${pngIcon.src}" should be "./logo.png"`);
+  } else if (pngIcon.sizes !== '512x512') {
+    error(`site.webmanifest: PNG icon sizes should be "512x512", got "${pngIcon.sizes}"`);
+  } else {
+    success('site.webmanifest: PNG icon is 512×512 logo.png');
   }
 }
 
@@ -639,6 +827,15 @@ validateHeadings();
 
 console.log('');
 validateStructuredDataLinks();
+
+console.log('');
+validateHomePageGraph();
+
+console.log('');
+validateOrganizationLogo();
+
+console.log('');
+validateFavicon();
 
 console.log('');
 validateNoOffer();
