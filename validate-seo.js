@@ -651,6 +651,74 @@ function validateOrganizationLogo() {
 }
 
 /**
+ * Google Search recommends a square raster favicon larger than 48×48 in
+ * addition to SVG. Every page (including 404) must expose the 512×512 PNG
+ * as rel=icon and apple-touch-icon, and the manifest must list it.
+ */
+function validateFavicon() {
+  const expectedHref = {
+    'index.html': './logo.png',
+    'privacy/index.html': '../logo.png',
+    'support/index.html': '../logo.png',
+    '404.html': '/mirror-site/logo.png'
+  };
+
+  for (const file of ALL_PAGES) {
+    const filePath = path.join(__dirname, file);
+    if (!fs.existsSync(filePath)) continue;
+    const { document } = new JSDOM(fs.readFileSync(filePath, 'utf-8')).window;
+    let ok = true;
+    const fail = (message) => { ok = false; error(`${file}: ${message}`); };
+    const href = expectedHref[file];
+
+    const png = document.querySelector('link[rel="icon"][type="image/png"]');
+    if (!png) {
+      fail('missing PNG favicon link');
+    } else {
+      if (png.getAttribute('href') !== href) {
+        fail(`PNG favicon href "${png.getAttribute('href')}" should be "${href}"`);
+      }
+      const sizes = (png.getAttribute('sizes') || '').trim();
+      const match = /^(\d+)x(\d+)$/.exec(sizes);
+      if (!match) {
+        fail(`PNG favicon sizes should be like "512x512", got "${sizes}"`);
+      } else {
+        const width = Number(match[1]);
+        const height = Number(match[2]);
+        if (width !== height) fail(`PNG favicon must be square, got ${sizes}`);
+        if (width < 48) fail(`PNG favicon should be larger than 48×48, got ${sizes}`);
+      }
+    }
+
+    const apple = document.querySelector('link[rel="apple-touch-icon"]');
+    if (!apple) {
+      fail('missing apple-touch-icon');
+    } else if (apple.getAttribute('href') !== href) {
+      fail(`apple-touch-icon href "${apple.getAttribute('href')}" should be "${href}"`);
+    }
+
+    if (ok) success(`${file}: PNG favicon and apple-touch-icon point at logo.png`);
+  }
+
+  const manifestPath = path.join(__dirname, 'site.webmanifest');
+  if (!fs.existsSync(manifestPath)) {
+    error('site.webmanifest not found');
+    return;
+  }
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf-8'));
+  const pngIcon = (manifest.icons || []).find((icon) => icon.type === 'image/png');
+  if (!pngIcon) {
+    error('site.webmanifest: missing image/png icon');
+  } else if (pngIcon.src !== './logo.png') {
+    error(`site.webmanifest: PNG icon src "${pngIcon.src}" should be "./logo.png"`);
+  } else if (pngIcon.sizes !== '512x512') {
+    error(`site.webmanifest: PNG icon sizes should be "512x512", got "${pngIcon.sizes}"`);
+  } else {
+    success('site.webmanifest: PNG icon is 512×512 logo.png');
+  }
+}
+
+/**
  * Google's SoftwareApplication rich result requires Offer.price when an
  * Offer is present. Pricing is not decided, so the app node must omit
  * offers entirely rather than ship an incomplete or invented price.
@@ -765,6 +833,9 @@ validateHomePageGraph();
 
 console.log('');
 validateOrganizationLogo();
+
+console.log('');
+validateFavicon();
 
 console.log('');
 validateNoOffer();
