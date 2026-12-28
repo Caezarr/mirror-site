@@ -36,6 +36,39 @@
       "@context": "https://schema.org",
       "@graph": [
         {
+          "@type": "WebPage",
+          "@id": "https://caezarr.github.io/mirror-site/#webpage",
+          "url": "https://caezarr.github.io/mirror-site/",
+          "name": "Mirror — Local-first workflow assistance",
+          "description": "Mirror is a macOS workflow assistant that recognizes coarse routine structure and prepares reviewable automation drafts. Observation is visible, minimized, and stored locally on your Mac.",
+          "inLanguage": "en",
+          "isPartOf": {
+            "@id": "https://caezarr.github.io/mirror-site/#website"
+          },
+          "about": {
+            "@id": "https://caezarr.github.io/mirror-site/#software"
+          },
+          "mainEntity": {
+            "@id": "https://caezarr.github.io/mirror-site/#software"
+          },
+          "primaryImageOfPage": {
+            "@id": "https://caezarr.github.io/mirror-site/#primaryimage"
+          },
+          "publisher": {
+            "@id": "https://caezarr.github.io/mirror-site/#organization"
+          }
+        },
+        {
+          "@type": "ImageObject",
+          "@id": "https://caezarr.github.io/mirror-site/#primaryimage",
+          "url": "https://caezarr.github.io/mirror-site/og.png",
+          "contentUrl": "https://caezarr.github.io/mirror-site/og.png",
+          "width": 1200,
+          "height": 630,
+          "caption": "Mirror — Local-first macOS workflow assistant",
+          "encodingFormat": "image/png"
+        },
+        {
           "@type": "SoftwareApplication",
           "@id": "https://caezarr.github.io/mirror-site/#software",
           "name": "Mirror",
@@ -49,7 +82,9 @@
             "User-controlled"
           ],
           "url": "https://caezarr.github.io/mirror-site/",
-          "image": "https://caezarr.github.io/mirror-site/og.png",
+          "image": {
+            "@id": "https://caezarr.github.io/mirror-site/#primaryimage"
+          },
           "sameAs": [
             "https://twitter.com/the__caezar"
           ],
@@ -66,6 +101,7 @@
           "@type": "WebSite",
           "@id": "https://caezarr.github.io/mirror-site/#website",
           "name": "Mirror",
+          "description": "Mirror is a macOS workflow assistant that recognizes coarse routine structure and prepares reviewable automation drafts. Observation is visible, minimized, and stored locally on your Mac.",
           "url": "https://caezarr.github.io/mirror-site/",
           "inLanguage": "en",
           "publisher": {

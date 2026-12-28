@@ -447,6 +447,9 @@ function validateHeadings() {
 }
 
 const SOFTWARE_ID = `${SITE_URL}#software`;
+const WEBSITE_ID = `${SITE_URL}#website`;
+const WEBPAGE_ID = `${SITE_URL}#webpage`;
+const PRIMARY_IMAGE_ID = `${SITE_URL}#primaryimage`;
 
 function jsonLdBlocks(filePath) {
   const { document } = new JSDOM(fs.readFileSync(filePath, 'utf-8')).window;
@@ -528,6 +531,65 @@ function validateStructuredDataLinks() {
       subpages[file](document, page);
     }
   }
+}
+
+/**
+ * Privacy and support are already WebPage nodes that point at #website and
+ * #software. The homepage document was only SoftwareApplication + WebSite,
+ * so crawlers had no WebPage whose mainEntity is the app, and og.png was a
+ * bare URL without width, height, or caption.
+ */
+function validateHomePageGraph() {
+  const filePath = path.join(__dirname, 'index.html');
+  const items = jsonLdItems(filePath);
+  const page = items.find((item) => item['@type'] === 'WebPage');
+  const image = items.find((item) => item['@type'] === 'ImageObject');
+  const app = items.find((item) => item['@type'] === 'SoftwareApplication');
+  const site = items.find((item) => item['@type'] === 'WebSite');
+  let ok = true;
+  const fail = (message) => { ok = false; error(message); };
+
+  if (!page) {
+    fail('index.html: homepage is missing WebPage JSON-LD');
+  } else {
+    if (page['@id'] !== WEBPAGE_ID) fail(`index.html: WebPage @id should be "${WEBPAGE_ID}"`);
+    if (page.url !== SITE_URL) fail(`index.html: WebPage url should be "${SITE_URL}"`);
+    if ((page.mainEntity && page.mainEntity['@id']) !== SOFTWARE_ID) {
+      fail(`index.html: WebPage mainEntity @id should be "${SOFTWARE_ID}"`);
+    }
+    if ((page.about && page.about['@id']) !== SOFTWARE_ID) {
+      fail(`index.html: WebPage about @id should be "${SOFTWARE_ID}"`);
+    }
+    if ((page.isPartOf && page.isPartOf['@id']) !== WEBSITE_ID) {
+      fail(`index.html: WebPage isPartOf @id should be "${WEBSITE_ID}"`);
+    }
+    if ((page.primaryImageOfPage && page.primaryImageOfPage['@id']) !== PRIMARY_IMAGE_ID) {
+      fail(`index.html: WebPage primaryImageOfPage @id should be "${PRIMARY_IMAGE_ID}"`);
+    }
+  }
+
+  if (!image) {
+    fail('index.html: homepage is missing ImageObject JSON-LD for og.png');
+  } else {
+    if (image['@id'] !== PRIMARY_IMAGE_ID) fail(`index.html: ImageObject @id should be "${PRIMARY_IMAGE_ID}"`);
+    if ((image.url || image.contentUrl) !== OG_IMAGE_URL) {
+      fail(`index.html: ImageObject url should be "${OG_IMAGE_URL}"`);
+    }
+    if (Number(image.width) !== 1200) fail(`index.html: ImageObject width should be 1200, got "${image.width}"`);
+    if (Number(image.height) !== 630) fail(`index.html: ImageObject height should be 630, got "${image.height}"`);
+    if (!(image.caption || '').toString().trim()) fail('index.html: ImageObject is missing caption');
+  }
+
+  const appImageId = app && app.image && typeof app.image === 'object' ? app.image['@id'] : '';
+  if (appImageId !== PRIMARY_IMAGE_ID) {
+    fail(`index.html: SoftwareApplication.image should reference "${PRIMARY_IMAGE_ID}"`);
+  }
+
+  if (site && !(site.description || '').toString().trim()) {
+    fail('index.html: WebSite JSON-LD is missing description');
+  }
+
+  if (ok) success('index.html: WebPage mainEntity and ImageObject 1200×630 are consistent');
 }
 
 /**
@@ -639,6 +701,9 @@ validateHeadings();
 
 console.log('');
 validateStructuredDataLinks();
+
+console.log('');
+validateHomePageGraph();
 
 console.log('');
 validateNoOffer();
