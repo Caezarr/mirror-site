@@ -180,8 +180,9 @@ function readSitemapLocs() {
 /**
  * Cross-checks the head of every indexable page against the sitemap:
  * one canonical pointing at the page's own URL, og:url equal to it,
- * a non-empty title and description that no other page reuses, and a
- * sitemap entry for each page (and no sitemap entry without a page).
+ * a unique title (≤60 chars) and description (70–160 chars), WebPage
+ * JSON-LD name/description matching those, and a sitemap entry for each
+ * page (and no sitemap entry without a page).
  */
 function validateCanonicals() {
   const sitemapLocs = readSitemapLocs();
@@ -216,10 +217,28 @@ function validateCanonicals() {
     const description = (document.querySelector('meta[name="description"]')?.getAttribute('content') || '').trim();
     if (!title) fail('missing <title>');
     if (!description) fail('missing meta description');
+    if (title.length > 60) {
+      fail(`<title> is ${title.length} characters; keep at or below 60 so search results do not truncate it`);
+    }
+    if (description.length < 70 || description.length > 160) {
+      fail(`meta description is ${description.length} characters; keep 70–160 so snippets are neither thin nor truncated`);
+    }
     if (title && seenTitles.has(title)) fail(`<title> duplicates ${seenTitles.get(title)}`);
     if (description && seenDescriptions.has(description)) fail(`meta description duplicates ${seenDescriptions.get(description)}`);
     seenTitles.set(title, file);
     seenDescriptions.set(description, file);
+
+    const page = jsonLdItems(filePath).find((item) => item['@type'] === 'WebPage');
+    if (!page) {
+      fail('WebPage JSON-LD missing');
+    } else {
+      if ((page.name || '').toString().trim() !== title) {
+        fail(`WebPage JSON-LD name "${page.name || ''}" should match <title>`);
+      }
+      if ((page.description || '').toString().trim() !== description) {
+        fail('WebPage JSON-LD description should match meta description');
+      }
+    }
 
     if (!sitemapLocs.includes(expectedUrl)) fail(`${expectedUrl} is missing from sitemap.xml`);
 

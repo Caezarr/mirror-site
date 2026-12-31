@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+- Homepage meta/OG/Twitter/JSON-LD description shortened to 147 characters so search snippets are not truncated
+- Privacy and support `<title>` (and matching OG/Twitter/JSON-LD names) now describe the page using on-page wording, still under 60 characters
+- SEO check now requires unique titles ≤60 characters, unique descriptions 70–160 characters, and WebPage JSON-LD name/description to match
+
 ### Removed
 - SoftwareApplication JSON-LD no longer includes an incomplete Offer (pricing is not decided)
 
