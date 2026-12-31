@@ -69,7 +69,7 @@ Expected output ends with:
 
 `npm test` runs three checks:
 
-- `validate:seo`: JSON-LD is valid schema.org with no empty fields, sitemap `lastmod` dates are sane, 404 is `noindex`.
+- `validate:seo`: JSON-LD is valid schema.org with no empty fields, sitemap `lastmod` dates are sane, 404 is `noindex, follow`.
 - `validate:html`: [html-validate](https://html-validate.org) recommended rules on every page.
 - `check:links`: every local `href`/`src`, OG image and manifest icon resolves to a file in the repo (offline; external URLs are not fetched).
 

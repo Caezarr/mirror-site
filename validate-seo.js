@@ -870,6 +870,56 @@ function validateNoOffer() {
   if (ok) success('index.html: SoftwareApplication has no Offer or price');
 }
 
+const THEME_COLOR_LIGHT = '#f5f2eb';
+const THEME_COLOR_DARK = '#161713';
+
+/**
+ * Browser chrome (and the web manifest) must use the same paper colors as
+ * styles.css. A mismatch shows a flash of the wrong toolbar color.
+ */
+function validateThemeColor() {
+  const css = fs.readFileSync(path.join(__dirname, 'styles.css'), 'utf-8');
+  if (!/:root\s*\{[^}]*--paper:\s*#f5f2eb/i.test(css)) {
+    error(`styles.css: light --paper should be ${THEME_COLOR_LIGHT}`);
+  }
+  if (!/@media \(prefers-color-scheme:\s*dark\)[\s\S]*--paper:\s*#161713/i.test(css)) {
+    error(`styles.css: dark --paper should be ${THEME_COLOR_DARK}`);
+  }
+
+  for (const file of ALL_PAGES) {
+    const filePath = path.join(__dirname, file);
+    if (!fs.existsSync(filePath)) continue;
+    const { document } = new JSDOM(fs.readFileSync(filePath, 'utf-8')).window;
+    let ok = true;
+    const fail = (message) => { ok = false; error(`${file}: ${message}`); };
+    const byMedia = {};
+    document.querySelectorAll('meta[name="theme-color"]').forEach((tag) => {
+      byMedia[(tag.getAttribute('media') || '').trim()] = (tag.getAttribute('content') || '').trim();
+    });
+    if (byMedia['(prefers-color-scheme: light)'] !== THEME_COLOR_LIGHT) {
+      fail(`light theme-color should be "${THEME_COLOR_LIGHT}"`);
+    }
+    if (byMedia['(prefers-color-scheme: dark)'] !== THEME_COLOR_DARK) {
+      fail(`dark theme-color should be "${THEME_COLOR_DARK}"`);
+    }
+    if (ok) success(`${file}: theme-color matches page paper colors`);
+  }
+
+  const manifestPath = path.join(__dirname, 'site.webmanifest');
+  if (!fs.existsSync(manifestPath)) {
+    error('site.webmanifest not found');
+    return;
+  }
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf-8'));
+  if (manifest.background_color !== THEME_COLOR_LIGHT) {
+    error(`site.webmanifest: background_color should be "${THEME_COLOR_LIGHT}"`);
+  } else if (manifest.theme_color !== THEME_COLOR_DARK) {
+    error(`site.webmanifest: theme_color should be "${THEME_COLOR_DARK}"`);
+  } else {
+    success('site.webmanifest: background and theme colors match page paper');
+  }
+}
+
 function validate404() {
   const html404 = fs.readFileSync(path.join(__dirname, '404.html'), 'utf-8');
   const dom = new JSDOM(html404);
@@ -882,11 +932,13 @@ function validate404() {
     return;
   }
   
-  const content = robotsMeta.getAttribute('content');
-  if (!content || !content.includes('noindex')) {
+  const content = (robotsMeta.getAttribute('content') || '').toLowerCase();
+  if (!content.includes('noindex')) {
     error('404.html: robots meta tag does not include "noindex"');
+  } else if (!/\bfollow\b/.test(content) || /\bnofollow\b/.test(content)) {
+    error('404.html: robots meta should be "noindex, follow" so crawlers still follow links home');
   } else {
-    success('404.html: Has noindex robots meta tag');
+    success('404.html: Has noindex, follow robots meta tag');
   }
 }
 
@@ -952,6 +1004,9 @@ validateFavicon();
 
 console.log('');
 validateNoOffer();
+
+console.log('');
+validateThemeColor();
 
 console.log('');
 validate404();
