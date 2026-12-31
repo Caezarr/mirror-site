@@ -4,7 +4,8 @@
  *
  * Resolves every local href/src in the HTML pages (and manifest icons) to a
  * file in the repository. Also checks sitemap.xml <loc> URLs, JSON-LD
- * url/logo/image values, and local site URLs in llms.txt. Absolute paths
+ * url/logo/image/contentUrl/item/privacyPolicy/softwareHelp values, and
+ * local site URLs in llms.txt. Absolute paths
  * under /mirror-site/ and absolute URLs on https://caezarr.github.io/mirror-site/
  * are mapped to the repo root, matching how GitHub Pages serves this project
  * site. External URLs are not fetched, so the check is deterministic in CI.
@@ -67,7 +68,7 @@ function checkJsonLdUrls(value, fromFile, where) {
   if (typeof value !== 'object') return;
   for (const [key, nested] of Object.entries(value)) {
     const here = where ? `${where}.${key}` : key;
-    if (key === 'url' || key === 'logo' || key === 'image') {
+    if (key === 'url' || key === 'logo' || key === 'image' || key === 'contentUrl' || key === 'item' || key === 'privacyPolicy' || key === 'softwareHelp') {
       if (typeof nested === 'string') check(nested, fromFile, `JSON-LD ${here}`);
       else checkJsonLdUrls(nested, fromFile, here);
     } else if (nested && typeof nested === 'object') {

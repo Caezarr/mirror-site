@@ -490,9 +490,16 @@ function validateHeadings() {
 const SOFTWARE_ID = `${SITE_URL}#software`;
 const WEBSITE_ID = `${SITE_URL}#website`;
 const WEBPAGE_ID = `${SITE_URL}#webpage`;
+const ORGANIZATION_ID = `${SITE_URL}#organization`;
 const PRIMARY_IMAGE_ID = `${SITE_URL}#primaryimage`;
 const LOGO_IMAGE_URL = `${SITE_URL}logo.png`;
 const LOGO_SIZE = 512;
+const PRIVACY_URL = `${SITE_URL}privacy/`;
+const SUPPORT_URL = `${SITE_URL}support/`;
+const PRIVACY_WEBPAGE_ID = `${PRIVACY_URL}#webpage`;
+const SUPPORT_WEBPAGE_ID = `${SUPPORT_URL}#webpage`;
+const PRIVACY_BREADCRUMB_ID = `${PRIVACY_URL}#breadcrumb`;
+const SUPPORT_BREADCRUMB_ID = `${SUPPORT_URL}#breadcrumb`;
 
 function jsonLdBlocks(filePath) {
   const { document } = new JSDOM(fs.readFileSync(filePath, 'utf-8')).window;
@@ -692,6 +699,65 @@ function validateOrganizationLogo() {
 }
 
 /**
+ * Crawlers treat disconnected JSON-LD nodes as separate documents.
+ * Organization.privacyPolicy and SoftwareApplication.softwareHelp must
+ * point at the real pages; those pages need stable @id values, a
+ * publisher, and a breadcrumb @id that matches their BreadcrumbList.
+ */
+function validateGraphCrossLinks() {
+  const homePath = path.join(__dirname, 'index.html');
+  const org = jsonLdItems(homePath).find((item) => item['@type'] === 'Organization');
+  const app = jsonLdItems(homePath).find((item) => item['@type'] === 'SoftwareApplication');
+
+  if (!org || org.privacyPolicy !== PRIVACY_URL) {
+    error(`index.html: Organization.privacyPolicy should be "${PRIVACY_URL}"`);
+  } else {
+    success('index.html: Organization.privacyPolicy points at the privacy page');
+  }
+
+  const help = app && (typeof app.softwareHelp === 'string'
+    ? app.softwareHelp
+    : app.softwareHelp && app.softwareHelp.url);
+  if (help !== SUPPORT_URL) {
+    error(`index.html: SoftwareApplication.softwareHelp should be "${SUPPORT_URL}"`);
+  } else {
+    success('index.html: SoftwareApplication.softwareHelp points at the support page');
+  }
+
+  const pages = {
+    'privacy/index.html': { pageId: PRIVACY_WEBPAGE_ID, crumbId: PRIVACY_BREADCRUMB_ID },
+    'support/index.html': { pageId: SUPPORT_WEBPAGE_ID, crumbId: SUPPORT_BREADCRUMB_ID }
+  };
+
+  for (const [file, expected] of Object.entries(pages)) {
+    const items = jsonLdItems(path.join(__dirname, file));
+    const page = items.find((item) => item['@type'] === 'WebPage');
+    const crumbs = items.find((item) => item['@type'] === 'BreadcrumbList');
+    let ok = true;
+    const fail = (message) => { ok = false; error(`${file}: ${message}`); };
+
+    if (!page) {
+      fail('WebPage JSON-LD missing');
+      continue;
+    }
+    if (page['@id'] !== expected.pageId) fail(`WebPage @id should be "${expected.pageId}"`);
+    if ((page.breadcrumb && page.breadcrumb['@id']) !== expected.crumbId) {
+      fail(`WebPage breadcrumb @id should be "${expected.crumbId}"`);
+    }
+    if ((page.publisher && page.publisher['@id']) !== ORGANIZATION_ID) {
+      fail(`WebPage publisher @id should be "${ORGANIZATION_ID}"`);
+    }
+    if (!crumbs) {
+      fail('BreadcrumbList JSON-LD missing');
+    } else if (crumbs['@id'] !== expected.crumbId) {
+      fail(`BreadcrumbList @id should be "${expected.crumbId}"`);
+    }
+
+    if (ok) success(`${file}: WebPage @id, publisher, and breadcrumb are linked`);
+  }
+}
+
+/**
  * Google Search recommends a square raster favicon larger than 48×48 in
  * addition to SVG. Every page (including 404) must expose the 512×512 PNG
  * as rel=icon and apple-touch-icon, and the manifest must list it.
@@ -877,6 +943,9 @@ validateHomePageGraph();
 
 console.log('');
 validateOrganizationLogo();
+
+console.log('');
+validateGraphCrossLinks();
 
 console.log('');
 validateFavicon();
