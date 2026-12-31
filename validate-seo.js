@@ -380,12 +380,34 @@ function validateSkipLinks() {
 
     if (!document.querySelector('main#main')) fail('missing <main id="main">');
     if (!document.querySelector('header.site-header')) fail('missing site header');
-    if (!document.querySelector('nav[aria-label="Primary navigation"]')) {
+    if (!document.querySelector('nav[aria-label="Primary"]')) {
       fail('missing primary navigation');
     }
 
     if (ok) success(`${file}: skip link and primary nav present`);
   }
+}
+
+/**
+ * Lighthouse flags tap targets under 48×48 CSS pixels. Header/footer
+ * nav links and the brand mark are text-sized without padding, so the
+ * stylesheet must give them a 48px min-height.
+ */
+function validateTapTargets() {
+  const css = fs.readFileSync(path.join(__dirname, 'styles.css'), 'utf-8');
+  const rules = [
+    { name: 'nav a', pattern: /nav a\s*\{[^}]*min-height:\s*48px/ },
+    { name: '.brand', pattern: /\.brand\s*\{[^}]*min-height:\s*48px/ },
+    { name: '.text-link', pattern: /\.text-link\s*\{[^}]*min-height:\s*48px/ }
+  ];
+  let ok = true;
+  for (const rule of rules) {
+    if (!rule.pattern.test(css)) {
+      ok = false;
+      error(`styles.css: ${rule.name} needs min-height 48px for tap targets`);
+    }
+  }
+  if (ok) success('styles.css: brand, nav links, and text-link have 48px tap targets');
 }
 
 /**
@@ -840,6 +862,9 @@ validateLang();
 
 console.log('');
 validateSkipLinks();
+
+console.log('');
+validateTapTargets();
 
 console.log('');
 validateHeadings();

@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Fixed
+- Header/footer nav links, brand, and text links now have 48px min-height tap targets; primary nav `aria-label` is "Primary" so screen readers do not announce "navigation" twice
 - Homepage meta/OG/Twitter/JSON-LD description shortened to 147 characters so search snippets are not truncated
 - Privacy and support `<title>` (and matching OG/Twitter/JSON-LD names) now describe the page using on-page wording, still under 60 characters
 - SEO check now requires unique titles ≤60 characters, unique descriptions 70–160 characters, and WebPage JSON-LD name/description to match
