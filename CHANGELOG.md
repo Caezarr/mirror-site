@@ -6,10 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+- 404 robots is `noindex, follow` so crawlers still follow links to real pages; `theme-color` and the web manifest now match the CSS paper colors (`#f5f2eb` / `#161713`)
+- Header/footer nav links, brand, and text links now have 48px min-height tap targets; primary nav `aria-label` is "Primary" so screen readers do not announce "navigation" twice
+- Homepage meta/OG/Twitter/JSON-LD description shortened to 147 characters so search snippets are not truncated
+- Privacy and support `<title>` (and matching OG/Twitter/JSON-LD names) now describe the page using on-page wording, still under 60 characters
+- SEO check now requires unique titles ≤60 characters, unique descriptions 70–160 characters, and WebPage JSON-LD name/description to match
+
 ### Removed
 - SoftwareApplication JSON-LD no longer includes an incomplete Offer (pricing is not decided)
 
 ### Added
+- Organization `privacyPolicy` and SoftwareApplication `softwareHelp` point at the real privacy and support pages (no Offer or price)
+- Privacy and support WebPage nodes now have `@id`, `publisher`, and a `breadcrumb` `@id` matching their BreadcrumbList
+- Link checker now resolves JSON-LD `contentUrl`, breadcrumb `item`, `privacyPolicy`, and `softwareHelp`
 - 512×512 PNG favicon, `apple-touch-icon`, and web manifest icon (`logo.png`) so Google Search can pick a raster icon larger than 48×48
 - Organization `logo` is a 512×512 `ImageObject` (`logo.png`) instead of the 1200×630 OG banner, matching Google's 112×112 minimum
 - Homepage JSON-LD now includes a WebPage (`mainEntity` the app) and an ImageObject for `og.png` with width, height, and caption

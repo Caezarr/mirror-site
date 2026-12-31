@@ -180,8 +180,9 @@ function readSitemapLocs() {
 /**
  * Cross-checks the head of every indexable page against the sitemap:
  * one canonical pointing at the page's own URL, og:url equal to it,
- * a non-empty title and description that no other page reuses, and a
- * sitemap entry for each page (and no sitemap entry without a page).
+ * a unique title (≤60 chars) and description (70–160 chars), WebPage
+ * JSON-LD name/description matching those, and a sitemap entry for each
+ * page (and no sitemap entry without a page).
  */
 function validateCanonicals() {
   const sitemapLocs = readSitemapLocs();
@@ -216,10 +217,28 @@ function validateCanonicals() {
     const description = (document.querySelector('meta[name="description"]')?.getAttribute('content') || '').trim();
     if (!title) fail('missing <title>');
     if (!description) fail('missing meta description');
+    if (title.length > 60) {
+      fail(`<title> is ${title.length} characters; keep at or below 60 so search results do not truncate it`);
+    }
+    if (description.length < 70 || description.length > 160) {
+      fail(`meta description is ${description.length} characters; keep 70–160 so snippets are neither thin nor truncated`);
+    }
     if (title && seenTitles.has(title)) fail(`<title> duplicates ${seenTitles.get(title)}`);
     if (description && seenDescriptions.has(description)) fail(`meta description duplicates ${seenDescriptions.get(description)}`);
     seenTitles.set(title, file);
     seenDescriptions.set(description, file);
+
+    const page = jsonLdItems(filePath).find((item) => item['@type'] === 'WebPage');
+    if (!page) {
+      fail('WebPage JSON-LD missing');
+    } else {
+      if ((page.name || '').toString().trim() !== title) {
+        fail(`WebPage JSON-LD name "${page.name || ''}" should match <title>`);
+      }
+      if ((page.description || '').toString().trim() !== description) {
+        fail('WebPage JSON-LD description should match meta description');
+      }
+    }
 
     if (!sitemapLocs.includes(expectedUrl)) fail(`${expectedUrl} is missing from sitemap.xml`);
 
@@ -361,12 +380,34 @@ function validateSkipLinks() {
 
     if (!document.querySelector('main#main')) fail('missing <main id="main">');
     if (!document.querySelector('header.site-header')) fail('missing site header');
-    if (!document.querySelector('nav[aria-label="Primary navigation"]')) {
+    if (!document.querySelector('nav[aria-label="Primary"]')) {
       fail('missing primary navigation');
     }
 
     if (ok) success(`${file}: skip link and primary nav present`);
   }
+}
+
+/**
+ * Lighthouse flags tap targets under 48×48 CSS pixels. Header/footer
+ * nav links and the brand mark are text-sized without padding, so the
+ * stylesheet must give them a 48px min-height.
+ */
+function validateTapTargets() {
+  const css = fs.readFileSync(path.join(__dirname, 'styles.css'), 'utf-8');
+  const rules = [
+    { name: 'nav a', pattern: /nav a\s*\{[^}]*min-height:\s*48px/ },
+    { name: '.brand', pattern: /\.brand\s*\{[^}]*min-height:\s*48px/ },
+    { name: '.text-link', pattern: /\.text-link\s*\{[^}]*min-height:\s*48px/ }
+  ];
+  let ok = true;
+  for (const rule of rules) {
+    if (!rule.pattern.test(css)) {
+      ok = false;
+      error(`styles.css: ${rule.name} needs min-height 48px for tap targets`);
+    }
+  }
+  if (ok) success('styles.css: brand, nav links, and text-link have 48px tap targets');
 }
 
 /**
@@ -449,9 +490,16 @@ function validateHeadings() {
 const SOFTWARE_ID = `${SITE_URL}#software`;
 const WEBSITE_ID = `${SITE_URL}#website`;
 const WEBPAGE_ID = `${SITE_URL}#webpage`;
+const ORGANIZATION_ID = `${SITE_URL}#organization`;
 const PRIMARY_IMAGE_ID = `${SITE_URL}#primaryimage`;
 const LOGO_IMAGE_URL = `${SITE_URL}logo.png`;
 const LOGO_SIZE = 512;
+const PRIVACY_URL = `${SITE_URL}privacy/`;
+const SUPPORT_URL = `${SITE_URL}support/`;
+const PRIVACY_WEBPAGE_ID = `${PRIVACY_URL}#webpage`;
+const SUPPORT_WEBPAGE_ID = `${SUPPORT_URL}#webpage`;
+const PRIVACY_BREADCRUMB_ID = `${PRIVACY_URL}#breadcrumb`;
+const SUPPORT_BREADCRUMB_ID = `${SUPPORT_URL}#breadcrumb`;
 
 function jsonLdBlocks(filePath) {
   const { document } = new JSDOM(fs.readFileSync(filePath, 'utf-8')).window;
@@ -651,6 +699,65 @@ function validateOrganizationLogo() {
 }
 
 /**
+ * Crawlers treat disconnected JSON-LD nodes as separate documents.
+ * Organization.privacyPolicy and SoftwareApplication.softwareHelp must
+ * point at the real pages; those pages need stable @id values, a
+ * publisher, and a breadcrumb @id that matches their BreadcrumbList.
+ */
+function validateGraphCrossLinks() {
+  const homePath = path.join(__dirname, 'index.html');
+  const org = jsonLdItems(homePath).find((item) => item['@type'] === 'Organization');
+  const app = jsonLdItems(homePath).find((item) => item['@type'] === 'SoftwareApplication');
+
+  if (!org || org.privacyPolicy !== PRIVACY_URL) {
+    error(`index.html: Organization.privacyPolicy should be "${PRIVACY_URL}"`);
+  } else {
+    success('index.html: Organization.privacyPolicy points at the privacy page');
+  }
+
+  const help = app && (typeof app.softwareHelp === 'string'
+    ? app.softwareHelp
+    : app.softwareHelp && app.softwareHelp.url);
+  if (help !== SUPPORT_URL) {
+    error(`index.html: SoftwareApplication.softwareHelp should be "${SUPPORT_URL}"`);
+  } else {
+    success('index.html: SoftwareApplication.softwareHelp points at the support page');
+  }
+
+  const pages = {
+    'privacy/index.html': { pageId: PRIVACY_WEBPAGE_ID, crumbId: PRIVACY_BREADCRUMB_ID },
+    'support/index.html': { pageId: SUPPORT_WEBPAGE_ID, crumbId: SUPPORT_BREADCRUMB_ID }
+  };
+
+  for (const [file, expected] of Object.entries(pages)) {
+    const items = jsonLdItems(path.join(__dirname, file));
+    const page = items.find((item) => item['@type'] === 'WebPage');
+    const crumbs = items.find((item) => item['@type'] === 'BreadcrumbList');
+    let ok = true;
+    const fail = (message) => { ok = false; error(`${file}: ${message}`); };
+
+    if (!page) {
+      fail('WebPage JSON-LD missing');
+      continue;
+    }
+    if (page['@id'] !== expected.pageId) fail(`WebPage @id should be "${expected.pageId}"`);
+    if ((page.breadcrumb && page.breadcrumb['@id']) !== expected.crumbId) {
+      fail(`WebPage breadcrumb @id should be "${expected.crumbId}"`);
+    }
+    if ((page.publisher && page.publisher['@id']) !== ORGANIZATION_ID) {
+      fail(`WebPage publisher @id should be "${ORGANIZATION_ID}"`);
+    }
+    if (!crumbs) {
+      fail('BreadcrumbList JSON-LD missing');
+    } else if (crumbs['@id'] !== expected.crumbId) {
+      fail(`BreadcrumbList @id should be "${expected.crumbId}"`);
+    }
+
+    if (ok) success(`${file}: WebPage @id, publisher, and breadcrumb are linked`);
+  }
+}
+
+/**
  * Google Search recommends a square raster favicon larger than 48×48 in
  * addition to SVG. Every page (including 404) must expose the 512×512 PNG
  * as rel=icon and apple-touch-icon, and the manifest must list it.
@@ -763,6 +870,56 @@ function validateNoOffer() {
   if (ok) success('index.html: SoftwareApplication has no Offer or price');
 }
 
+const THEME_COLOR_LIGHT = '#f5f2eb';
+const THEME_COLOR_DARK = '#161713';
+
+/**
+ * Browser chrome (and the web manifest) must use the same paper colors as
+ * styles.css. A mismatch shows a flash of the wrong toolbar color.
+ */
+function validateThemeColor() {
+  const css = fs.readFileSync(path.join(__dirname, 'styles.css'), 'utf-8');
+  if (!/:root\s*\{[^}]*--paper:\s*#f5f2eb/i.test(css)) {
+    error(`styles.css: light --paper should be ${THEME_COLOR_LIGHT}`);
+  }
+  if (!/@media \(prefers-color-scheme:\s*dark\)[\s\S]*--paper:\s*#161713/i.test(css)) {
+    error(`styles.css: dark --paper should be ${THEME_COLOR_DARK}`);
+  }
+
+  for (const file of ALL_PAGES) {
+    const filePath = path.join(__dirname, file);
+    if (!fs.existsSync(filePath)) continue;
+    const { document } = new JSDOM(fs.readFileSync(filePath, 'utf-8')).window;
+    let ok = true;
+    const fail = (message) => { ok = false; error(`${file}: ${message}`); };
+    const byMedia = {};
+    document.querySelectorAll('meta[name="theme-color"]').forEach((tag) => {
+      byMedia[(tag.getAttribute('media') || '').trim()] = (tag.getAttribute('content') || '').trim();
+    });
+    if (byMedia['(prefers-color-scheme: light)'] !== THEME_COLOR_LIGHT) {
+      fail(`light theme-color should be "${THEME_COLOR_LIGHT}"`);
+    }
+    if (byMedia['(prefers-color-scheme: dark)'] !== THEME_COLOR_DARK) {
+      fail(`dark theme-color should be "${THEME_COLOR_DARK}"`);
+    }
+    if (ok) success(`${file}: theme-color matches page paper colors`);
+  }
+
+  const manifestPath = path.join(__dirname, 'site.webmanifest');
+  if (!fs.existsSync(manifestPath)) {
+    error('site.webmanifest not found');
+    return;
+  }
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf-8'));
+  if (manifest.background_color !== THEME_COLOR_LIGHT) {
+    error(`site.webmanifest: background_color should be "${THEME_COLOR_LIGHT}"`);
+  } else if (manifest.theme_color !== THEME_COLOR_DARK) {
+    error(`site.webmanifest: theme_color should be "${THEME_COLOR_DARK}"`);
+  } else {
+    success('site.webmanifest: background and theme colors match page paper');
+  }
+}
+
 function validate404() {
   const html404 = fs.readFileSync(path.join(__dirname, '404.html'), 'utf-8');
   const dom = new JSDOM(html404);
@@ -775,11 +932,13 @@ function validate404() {
     return;
   }
   
-  const content = robotsMeta.getAttribute('content');
-  if (!content || !content.includes('noindex')) {
+  const content = (robotsMeta.getAttribute('content') || '').toLowerCase();
+  if (!content.includes('noindex')) {
     error('404.html: robots meta tag does not include "noindex"');
+  } else if (!/\bfollow\b/.test(content) || /\bnofollow\b/.test(content)) {
+    error('404.html: robots meta should be "noindex, follow" so crawlers still follow links home');
   } else {
-    success('404.html: Has noindex robots meta tag');
+    success('404.html: Has noindex, follow robots meta tag');
   }
 }
 
@@ -823,6 +982,9 @@ console.log('');
 validateSkipLinks();
 
 console.log('');
+validateTapTargets();
+
+console.log('');
 validateHeadings();
 
 console.log('');
@@ -835,10 +997,16 @@ console.log('');
 validateOrganizationLogo();
 
 console.log('');
+validateGraphCrossLinks();
+
+console.log('');
 validateFavicon();
 
 console.log('');
 validateNoOffer();
+
+console.log('');
+validateThemeColor();
 
 console.log('');
 validate404();

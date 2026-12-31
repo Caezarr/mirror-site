@@ -65,6 +65,7 @@ footer {
   display: inline-flex;
   align-items: center;
   gap: 12px;
+  min-height: 48px;
   color: var(--ink);
   font-weight: 700;
   letter-spacing: -0.02em;
@@ -83,7 +84,13 @@ footer {
 }
 
 nav { display: flex; gap: 28px; }
-nav a { color: var(--muted); text-decoration: none; }
+nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  color: var(--muted);
+  text-decoration: none;
+}
 nav a:hover,
 nav a[aria-current="page"] { color: var(--ink); }
 
@@ -151,7 +158,13 @@ h3 { font-size: 1.6rem; }
 }
 
 .button:hover { filter: brightness(1.08); }
-.text-link { font-weight: 700; text-decoration: none; }
+.text-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  font-weight: 700;
+  text-decoration: none;
+}
 
 .principles {
   display: grid;
